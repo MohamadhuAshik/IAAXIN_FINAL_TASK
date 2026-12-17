@@ -1,0 +1,42 @@
+{
+  "$id": "https://nde/gst-core/gst-adjustment.schema.json",
+  "title": "GST adjustment documents (no tax computation: amounts are given)",
+  "oneOf": [
+    {
+      "type": "object", "additionalProperties": false,
+      "description": "ISD Recipient Invoice: ITC distributed to this GSTIN by an Input Service Distributor",
+      "required": ["doc_type", "name", "posting_date", "company_gstin", "isd_gstin", "isd_invoice_no", "items"],
+      "properties": {
+        "doc_type": { "const": "isd_recipient_invoice" }, "org_id": { "type": "string" },
+        "name": { "type": "string", "minLength": 1 }, "posting_date": { "type": "string", "format": "date" },
+        "docstatus": { "enum": [0, 1, 2], "default": 1 }, "is_opening": { "type": "boolean", "default": false },
+        "company_gstin": { "type": "string", "minLength": 15, "maxLength": 15 },
+        "isd_gstin": { "type": "string", "minLength": 15, "maxLength": 15 },
+        "isd_invoice_no": { "type": "string" }, "is_credit_note": { "type": "boolean", "default": false },
+        "is_ineligible_for_itc": { "type": "boolean", "default": false }, "itc_claim_period": { "type": ["string", "null"] },
+        "items": { "type": "array", "minItems": 1, "items": { "type": "object", "additionalProperties": false,
+          "required": ["distributed_expense"],
+          "properties": {
+            "item_code": { "type": ["string", "null"] }, "gst_hsn_code": { "type": ["string", "null"] },
+            "distributed_expense": { "type": "number" }, "distributed_igst": { "type": "number", "default": 0 },
+            "distributed_cgst": { "type": "number", "default": 0 }, "distributed_sgst": { "type": "number", "default": 0 },
+            "distributed_cess": { "type": "number", "default": 0 }, "distributed_cess_non_advol": { "type": "number", "default": 0 } } } }
+      }
+    },
+    {
+      "type": "object", "additionalProperties": false,
+      "description": "ITC journal: reversal of ITC (rule 37/42/43, 17(5) ...) or reclaim of an earlier reversal",
+      "required": ["doc_type", "name", "posting_date", "company_gstin", "voucher_type"],
+      "properties": {
+        "doc_type": { "const": "itc_journal" }, "org_id": { "type": "string" },
+        "name": { "type": "string", "minLength": 1 }, "posting_date": { "type": "string", "format": "date" },
+        "docstatus": { "enum": [0, 1, 2], "default": 1 }, "is_opening": { "type": "boolean", "default": false },
+        "company_gstin": { "type": "string", "minLength": 15, "maxLength": 15 },
+        "voucher_type": { "enum": ["Reversal Of ITC", "Reclaim of ITC Reversal"] },
+        "ineligibility_reason": { "type": ["string", "null"], "description": "'Others' or the 17(5) / rules 42-43 reason" },
+        "igst": { "type": "number", "default": 0 }, "cgst": { "type": "number", "default": 0 },
+        "sgst": { "type": "number", "default": 0 }, "cess": { "type": "number", "default": 0 }
+      }
+    }
+  ]
+}

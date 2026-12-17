@@ -1,0 +1,291 @@
+{
+  "doctype": "GST Return Log",
+  "collection": "gst_return_log",
+  "source": "india_compliance/gst_india/doctype/gst_return_log/gst_return_log.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "return_period",
+        "gstin",
+        "return_type",
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "filing_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Filing Status"
+        },
+        "return_period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Return Period"
+        },
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "filing_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Filing Date"
+        },
+        "acknowledgement_number": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Acknowledgement Number"
+        },
+        "gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GSTIN"
+        },
+        "generation_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "In Progress",
+            "Generated",
+            "Failed",
+            null
+          ],
+          "description": "Generation Status"
+        },
+        "unfiled": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Unfiled Invoices"
+        },
+        "filed": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Filed Data"
+        },
+        "raw_gov_data": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Raw Gov Data"
+        },
+        "unfiled_summary": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Unfiled Summary"
+        },
+        "filed_summary": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Filed Summary"
+        },
+        "is_latest_data": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Latest Data"
+        },
+        "books": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Books Data"
+        },
+        "books_summary": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Books Summary"
+        },
+        "reconcile": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Reconcile GSTR-1"
+        },
+        "reconcile_summary": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Reconcile Summary"
+        },
+        "return_type": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Return Type"
+        },
+        "filing_preference": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Filing Preference"
+        },
+        "upload_error": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Upload Error Data"
+        },
+        "authenticated_summary": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Authenticated Summary"
+        },
+        "actions": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "properties": {
+              "request_type": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Request Type"
+              },
+              "token": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Token"
+              },
+              "status": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Status"
+              },
+              "creation_time": {
+                "bsonType": [
+                  "date",
+                  "null"
+                ],
+                "description": "Creation Time"
+              },
+              "integration_request": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Integration Request"
+              },
+              "request_id": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Request id"
+              }
+            }
+          },
+          "description": "Actions"
+        },
+        "is_nil": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Nil Return"
+        },
+        "section_summary": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Section Summary"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    }
+  ]
+}

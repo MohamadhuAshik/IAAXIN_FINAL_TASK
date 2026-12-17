@@ -1,0 +1,86 @@
+{
+  "doctype": "GST Invoice Management System",
+  "collection": "gst_invoice_management_system",
+  "source": "india_compliance/gst_india/doctype/gst_invoice_management_system/gst_invoice_management_system.json",
+  "single": true,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id"
+      ],
+      "properties": {
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GSTR-3B Period"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1
+      },
+      "unique": true,
+      "name": "one_per_org"
+    }
+  ]
+}

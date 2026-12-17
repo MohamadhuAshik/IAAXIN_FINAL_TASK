@@ -1,0 +1,1266 @@
+{
+ "books": {
+  "document": [
+   {
+    "label": "Transaction Type",
+    "fieldname": "transaction_type"
+   },
+   {
+    "label": "Document Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Document Number",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer GSTIN",
+    "fieldname": "customer_gstin"
+   },
+   {
+    "label": "Customer Name",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Shipping Bill Number",
+    "fieldname": "shipping_bill_number"
+   },
+   {
+    "label": "Shipping Bill Date",
+    "fieldname": "shipping_bill_date"
+   },
+   {
+    "label": "Port Code",
+    "fieldname": "shipping_port_code"
+   },
+   {
+    "label": "Reverse Charge",
+    "fieldname": "reverse_charge"
+   },
+   {
+    "label": "Upload Status",
+    "fieldname": "upload_status"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "place_of_supply"
+   },
+   {
+    "label": "Tax Rate",
+    "fieldname": "tax_rate"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "cess_amount"
+   },
+   {
+    "label": "Document Value",
+    "fieldname": "document_value"
+   }
+  ],
+  "nil_exempt": [
+   {
+    "label": "Transaction Type",
+    "fieldname": "transaction_type"
+   },
+   {
+    "label": "Document Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Document Number",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer Name",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Upload Status",
+    "fieldname": "upload_status"
+   },
+   {
+    "label": "Nil Rated Supplies",
+    "fieldname": "nil_rated_amount"
+   },
+   {
+    "label": "Exempted Supplies",
+    "fieldname": "exempted_amount"
+   },
+   {
+    "label": "Non-GST Supplies",
+    "fieldname": "non_gst_amount"
+   },
+   {
+    "label": "Document Value",
+    "fieldname": "document_value"
+   }
+  ],
+  "hsn": [
+   {
+    "label": "HSN Code",
+    "fieldname": "hsn_code"
+   },
+   {
+    "label": "Description",
+    "fieldname": "description"
+   },
+   {
+    "label": "UOM",
+    "fieldname": "uom"
+   },
+   {
+    "label": "Rate",
+    "fieldname": "tax_rate"
+   },
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Upload Status",
+    "fieldname": "upload_status"
+   },
+   {
+    "label": "Total Quantity",
+    "fieldname": "quantity"
+   },
+   {
+    "label": "Total Value",
+    "fieldname": "document_value"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "total_cess_amount"
+   }
+  ],
+  "at": [
+   {
+    "label": "Advance Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Payment Entry Number",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "place_of_supply"
+   },
+   {
+    "label": "Upload Status",
+    "fieldname": "upload_status"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "total_cess_amount"
+   }
+  ],
+  "txp": [
+   {
+    "label": "Adjustment Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Adjustment Entry Number",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "place_of_supply"
+   },
+   {
+    "label": "Upload Status",
+    "fieldname": "upload_status"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "total_cess_amount"
+   }
+  ],
+  "doc_issue": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Upload Status",
+    "fieldname": "upload_status"
+   },
+   {
+    "label": "Sr No From",
+    "fieldname": "from_sr_no"
+   },
+   {
+    "label": "Sr No To",
+    "fieldname": "to_sr_no"
+   },
+   {
+    "label": "Total Count",
+    "fieldname": "total_count"
+   },
+   {
+    "label": "Draft Count",
+    "fieldname": "draft_count"
+   },
+   {
+    "label": "Cancelled Count",
+    "fieldname": "cancelled_count"
+   }
+  ]
+ },
+ "reconcile": {
+  "summary": [
+   {
+    "label": "Description",
+    "fieldname": "description"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "total_cess_amount"
+   }
+  ],
+  "b2b": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Document Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Document No",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer GSTIN",
+    "fieldname": "customer_gstin"
+   },
+   {
+    "label": "Customer Name",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "books_place_of_supply",
+    "compare_with": "gstr_1_place_of_supply"
+   },
+   {
+    "label": "Reverse Charge",
+    "fieldname": "books_reverse_charge",
+    "compare_with": "gstr_1_reverse_charge"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "books_total_cgst_amount",
+    "compare_with": "gstr_1_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "books_total_sgst_amount",
+    "compare_with": "gstr_1_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "gstr_1_place_of_supply",
+    "compare_with": "books_place_of_supply"
+   },
+   {
+    "label": "Reverse Charge",
+    "fieldname": "gstr_1_reverse_charge",
+    "compare_with": "books_reverse_charge"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "gstr_1_total_cgst_amount",
+    "compare_with": "books_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "gstr_1_total_sgst_amount",
+    "compare_with": "books_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "exp": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Document Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Document No",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer Name",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Shipping Bill Number",
+    "fieldname": "shipping_bill_number"
+   },
+   {
+    "label": "Shipping Bill Date",
+    "fieldname": "shipping_bill_date"
+   },
+   {
+    "label": "Shipping Port Code",
+    "fieldname": "shipping_port_code"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "b2cl": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Document Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Document No",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer Name",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "books_place_of_supply",
+    "compare_with": "gstr_1_place_of_supply"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "gstr_1_place_of_supply",
+    "compare_with": "books_place_of_supply"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "b2cs": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "place_of_supply"
+   },
+   {
+    "label": "Tax Rate",
+    "fieldname": "tax_rate"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "books_total_cgst_amount",
+    "compare_with": "gstr_1_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "books_total_sgst_amount",
+    "compare_with": "gstr_1_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "gstr_1_total_cgst_amount",
+    "compare_with": "books_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "gstr_1_total_sgst_amount",
+    "compare_with": "books_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "nil": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Nil-Rated Supplies",
+    "fieldname": "books_nil_rated_amount",
+    "compare_with": "gstr_1_nil_rated_amount"
+   },
+   {
+    "label": "Exempted Supplies",
+    "fieldname": "books_exempted_amount",
+    "compare_with": "gstr_1_exempted_amount"
+   },
+   {
+    "label": "Non-GST Supplies",
+    "fieldname": "books_non_gst_amount",
+    "compare_with": "gstr_1_non_gst_amount"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "Nil-Rated Supplies",
+    "fieldname": "gstr_1_nil_rated_amount",
+    "compare_with": "books_nil_rated_amount"
+   },
+   {
+    "label": "Exempted Supplies",
+    "fieldname": "gstr_1_exempted_amount",
+    "compare_with": "books_exempted_amount"
+   },
+   {
+    "label": "Non-GST Supplies",
+    "fieldname": "gstr_1_non_gst_amount",
+    "compare_with": "books_non_gst_amount"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   }
+  ],
+  "cdnr": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Document Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Document No",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer GSTIN",
+    "fieldname": "customer_gstin"
+   },
+   {
+    "label": "Customer Name",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "books_place_of_supply",
+    "compare_with": "gstr_1_place_of_supply"
+   },
+   {
+    "label": "Reverse Charge",
+    "fieldname": "books_reverse_charge",
+    "compare_with": "gstr_1_reverse_charge"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "books_total_cgst_amount",
+    "compare_with": "gstr_1_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "books_total_sgst_amount",
+    "compare_with": "gstr_1_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "gstr_1_place_of_supply",
+    "compare_with": "books_place_of_supply"
+   },
+   {
+    "label": "Reverse Charge",
+    "fieldname": "gstr_1_reverse_charge",
+    "compare_with": "books_reverse_charge"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "gstr_1_total_cgst_amount",
+    "compare_with": "books_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "gstr_1_total_sgst_amount",
+    "compare_with": "books_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "cdnur": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Document Date",
+    "fieldname": "document_date"
+   },
+   {
+    "label": "Document No",
+    "fieldname": "document_number"
+   },
+   {
+    "label": "Customer GSTIN",
+    "fieldname": "customer_gstin"
+   },
+   {
+    "label": "Customer Name",
+    "fieldname": "customer_name"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "books_place_of_supply",
+    "compare_with": "gstr_1_place_of_supply"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Place Of Supply",
+    "fieldname": "gstr_1_place_of_supply",
+    "compare_with": "books_place_of_supply"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "at": [
+   {
+    "label": "POS",
+    "fieldname": "place_of_supply"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "books_total_cgst_amount",
+    "compare_with": "gstr_1_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "books_total_sgst_amount",
+    "compare_with": "gstr_1_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "gstr_1_total_cgst_amount",
+    "compare_with": "books_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "gstr_1_total_sgst_amount",
+    "compare_with": "books_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "txpd": [
+   {
+    "label": "POS",
+    "fieldname": "place_of_supply"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "books_total_cgst_amount",
+    "compare_with": "gstr_1_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "books_total_sgst_amount",
+    "compare_with": "gstr_1_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "gstr_1_total_cgst_amount",
+    "compare_with": "books_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "gstr_1_total_sgst_amount",
+    "compare_with": "books_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "hsn": [
+   {
+    "label": "HSN Code",
+    "fieldname": "hsn_code"
+   },
+   {
+    "label": "Description",
+    "fieldname": "description"
+   },
+   {
+    "label": "UQC",
+    "fieldname": "uom"
+   },
+   {
+    "label": "Rate",
+    "fieldname": "tax_rate"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "Taxable Value Difference",
+    "fieldname": "taxable_value_difference"
+   },
+   {
+    "label": "Tax Difference",
+    "fieldname": "tax_difference"
+   },
+   {
+    "label": "Quantity",
+    "fieldname": "books_quantity",
+    "compare_with": "gstr_1_quantity"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "books_total_taxable_value",
+    "compare_with": "gstr_1_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "books_total_igst_amount",
+    "compare_with": "gstr_1_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "books_total_cgst_amount",
+    "compare_with": "gstr_1_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "books_total_sgst_amount",
+    "compare_with": "gstr_1_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "books_total_cess_amount",
+    "compare_with": "gstr_1_total_cess_amount"
+   },
+   {
+    "label": "Quantity",
+    "fieldname": "gstr_1_quantity",
+    "compare_with": "books_quantity"
+   },
+   {
+    "label": "Taxable Value",
+    "fieldname": "gstr_1_total_taxable_value",
+    "compare_with": "books_total_taxable_value"
+   },
+   {
+    "label": "IGST",
+    "fieldname": "gstr_1_total_igst_amount",
+    "compare_with": "books_total_igst_amount"
+   },
+   {
+    "label": "CGST",
+    "fieldname": "gstr_1_total_cgst_amount",
+    "compare_with": "books_total_cgst_amount"
+   },
+   {
+    "label": "SGST",
+    "fieldname": "gstr_1_total_sgst_amount",
+    "compare_with": "books_total_sgst_amount"
+   },
+   {
+    "label": "CESS",
+    "fieldname": "gstr_1_total_cess_amount",
+    "compare_with": "books_total_cess_amount"
+   }
+  ],
+  "doc_issue": [
+   {
+    "label": "Document Type",
+    "fieldname": "document_type"
+   },
+   {
+    "label": "Match Status",
+    "fieldname": "match_status"
+   },
+   {
+    "label": "SR No From",
+    "fieldname": "books_from_sr_no",
+    "compare_with": "gstr_1_from_sr_no"
+   },
+   {
+    "label": "SR No To",
+    "fieldname": "books_to_sr_no",
+    "compare_with": "gstr_1_to_sr_no"
+   },
+   {
+    "label": "Total Count",
+    "fieldname": "books_total_count",
+    "compare_with": "gstr_1_total_count"
+   },
+   {
+    "label": "Cancelled Count",
+    "fieldname": "books_cancelled_count",
+    "compare_with": "gstr_1_cancelled_count"
+   },
+   {
+    "label": "Sr No From",
+    "fieldname": "gstr_1_from_sr_no",
+    "compare_with": "books_from_sr_no"
+   },
+   {
+    "label": "Sr No To",
+    "fieldname": "gstr_1_to_sr_no",
+    "compare_with": "books_to_sr_no"
+   },
+   {
+    "label": "Total Count",
+    "fieldname": "gstr_1_total_count",
+    "compare_with": "books_total_count"
+   },
+   {
+    "label": "Cancelled Count",
+    "fieldname": "gstr_1_cancelled_count",
+    "compare_with": "books_cancelled_count"
+   }
+  ]
+ },
+ "reconcile_merged": {
+  "b2b": {
+   "Books": [
+    "books_place_of_supply",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_place_of_supply",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "exp": {
+   "Books": [
+    "books_total_taxable_value",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_total_taxable_value",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "b2cl": {
+   "Books": [
+    "books_place_of_supply",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_place_of_supply",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "b2cs": {
+   "Books": [
+    "books_total_taxable_value",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_total_taxable_value",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "nil": {
+   "Books": [
+    "books_nil_rated_amount",
+    "books_total_taxable_value"
+   ],
+   "GSTR-1": [
+    "gstr_1_nil_rated_amount",
+    "gstr_1_total_taxable_value"
+   ]
+  },
+  "cdnr": {
+   "Books": [
+    "books_place_of_supply",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_place_of_supply",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "cdnur": {
+   "Books": [
+    "books_place_of_supply",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_place_of_supply",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "at": {
+   "Books": [
+    "books_total_taxable_value",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_total_taxable_value",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "txpd": {
+   "Books": [
+    "books_total_taxable_value",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_total_taxable_value",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "hsn": {
+   "Books": [
+    "books_quantity",
+    "books_total_cess_amount"
+   ],
+   "GSTR-1": [
+    "gstr_1_quantity",
+    "gstr_1_total_cess_amount"
+   ]
+  },
+  "doc_issue": {
+   "Books": [
+    "books_from_sr_no",
+    "books_cancelled_count"
+   ],
+   "GSTR-1": [
+    "gstr_1_from_sr_no",
+    "gstr_1_cancelled_count"
+   ]
+  }
+ }
+}

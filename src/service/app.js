@@ -1,0 +1,455 @@
+/**
+ * GST core HTTP API (Express). Mount under /gst/v1 in your API gateway.
+ *
+ * Auth is NOT done here: put your NDE auth middleware in front and set req.orgId (tenant).
+ * Portal clients are created per request through `portalFor(orgId, settings)`, so credentials
+ * come from your vault and each org uses its own GSP login and GSTIN.
+ *
+ * Errors: GstValidationError -> 422, GstApiError -> 502 (portal said no), GstServerError -> 503
+ * (portal down; safe to retry — queue it in Temporal for bulk/background work).
+ */
+import express from 'express';
+import { assertGstDocument, assertGstAdjustment } from '../schema/index.js';
+import { computeTaxes } from '../tax/engine.js';
+import { buildEInvoicePayload, CANCEL_REASON_CODES as EINV_CANCEL } from '../einvoice/payload.js';
+import { EWaybillData } from '../ewaybill/payload.js';
+import { buildGstr1 } from '../gstr1/json.js';
+import { validateGstin, guessGstCategory } from '../gstin.js';
+import { withDefaults } from '../settings.js';
+import { GstValidationError } from '../errors.js';
+import { GstApiError, GstServerError } from '../portal/client.js';
+import { fiscalYear } from './repository.js';
+import { importReturn } from '../gstr2/importer.js';
+import { generateWithRetry } from './generation.js';
+import { searchHsn } from './hsn.js';
+import { exportGstr2b, exportGstr2a } from '../exports/gstr2Excel.js';
+import { exportGstr1Excel, storeShape } from '../exports/gstr1Excel.js';
+import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gstr1BooksReconcileExcel.js';
+import { exportReconciliationExcel } from '../exports/reconciliationExcel.js';
+import { summarizeGstr1 } from '../gstr1/summary.js';
+import { formatPeriod, DEFERRED } from '../itc/claimPeriod.js';
+import { OtpRequiredError, InvalidOtpError } from '../portal/returnsClient.js';
+import { downloadGstr2b, downloadGstr2a, downloadIms, completeQueuedIms, uploadIms, checkImsUpload, uploadGstr1, gstr1UploadStatus, proceedGstr1, fileGstr1, compareGstr1WithPortal,
+  saveGstr3bToPortal, gstr3bPortalView, submitGstr3b, offsetGstr3bLiability, fileGstr3b, completeQueuedReturn, regenerateGstr2b, gstr2bRegenerationStatus } from '../returns/portalFlows.js';
+import { buildGstr3b } from '../gstr3b/gstr3b.js';
+import { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary } from '../reports/reports.js';
+import { runBooksCheck, assertBooksInSync } from '../reports/booksCheck.js';
+import { importIms, updateImsAction, getImsUploadData, markImsUploaded } from '../ims/ims.js';
+import { runReconciliation, getReconciliationData, linkDocuments, unlinkDocuments, applyAction } from '../reconcile/service.js';
+
+const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+/** Quarterly (QRMP) filers: the quarter-end month covers the whole quarter (get_gstr_1_from_and_to_date) */
+export function gstr1Range(period, filingPreference) {
+  const r = periodRange(period);
+  const m = Number(period.slice(0, 2));
+  if (filingPreference === 'Quarterly' && m % 3 === 0) r.fromDate = `${period.slice(2)}-${String(m - 2).padStart(2, '0')}-01`;
+  return r;
+}
+
+/** Invoice keys already filed in this quarter's IFF months (get_already_filed_docs) */
+async function filedIffKeys(repo, orgId, gstin, period) {
+  const m = Number(period.slice(0, 2)); const y = period.slice(2); const keys = [];
+  for (const mm of [m - 1, m - 2]) {
+    const log = await repo.getReturn(orgId, 'GSTR1', gstin, `${String(mm).padStart(2, '0')}${y}`);
+    if (!log?.books || log.filing_status !== 'filed') continue;
+    for (const sub of ['B2B Regular', 'B2B Reverse Charge', 'SEZ With Payment of Tax', 'SEZ Without Payment of Tax', 'Deemed Exports', 'Credit/Debit Notes (Registered)']) {
+      keys.push(...Object.keys(log.books[sub] || {}));
+    }
+  }
+  return keys;
+}
+
+/** "MMYYYY" -> first and last day */
+export function periodRange(period) {
+  if (!/^(0[1-9]|1[0-2])\d{4}$/.test(period || '')) throw new GstValidationError('PERIOD_INVALID', 'period must be MMYYYY, e.g. 042026', { field: 'period' });
+  const m = Number(period.slice(0, 2)); const y = Number(period.slice(2));
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { fromDate: `${y}-${String(m).padStart(2, '0')}-01`, toDate: `${y}-${String(m).padStart(2, '0')}-${last}` };
+}
+
+/**
+ * @param {object} deps
+ * @param {import('./repository.js').MongoRepository} deps.repo
+ * @param {(orgId:string, settings:object)=>Promise<{einvoice:import('../portal/client.js').EInvoiceApi, ewaybill:import('../portal/client.js').EWaybillApi}>} [deps.portalFor]
+ * @param {()=>Date} [deps.now]
+ * @param {(gstin:string)=>Promise<string|null>} [deps.hsnDescriptions]
+ */
+export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => new Date() }) {
+  const r = express.Router();
+  r.use(express.json({ limit: '5mb' }));
+  r.use((req, _res, next) => (req.orgId ? next() : next(new GstValidationError('NO_TENANT', 'Missing tenant (req.orgId) — mount behind NDE auth'))));
+
+  const settingsOf = async (orgId) => withDefaults(await repo.getSettings(orgId) || {});
+  const load = async (req) => {
+    const d = await repo.getDocument(req.orgId, req.params.docType, req.params.name, req.query.fy);
+    if (!d) throw new GstValidationError('NOT_FOUND', `${req.params.docType} ${req.params.name} not found`);
+    return d;
+  };
+  const portal = async (orgId, settings) => {
+    if (!portalFor) throw new GstValidationError('GSP_NOT_CONFIGURED', 'GST portal access is not configured');
+    return portalFor(orgId, settings);
+  };
+  const opts = () => ({ today: now() });
+
+  // ---------- settings ----------
+  r.get('/settings', ah(async (req, res) => res.json(await settingsOf(req.orgId))));
+  r.put('/settings', ah(async (req, res) => {
+    const { org_id: _ignored, ...s } = req.body || {};
+    for (const k of Object.keys(s)) if (/password|secret|token/i.test(k)) throw new GstValidationError('SECRET_IN_SETTINGS', `${k}: store secrets in the vault, not in GST settings`);
+    await repo.saveSettings(req.orgId, s);
+    res.json(await settingsOf(req.orgId));
+  }));
+
+  // ---------- documents ----------
+  r.post('/calculate', ah(async (req, res) => {
+    const doc = assertGstDocument(req.body);
+    res.json(await computeTaxes(doc, { posBasis: (await settingsOf(req.orgId)).pos_basis }));
+  }));
+
+  r.post('/documents', ah(async (req, res) => {
+    const doc = assertGstDocument(req.body);
+    validateGstin(doc.company_gstin, { label: 'Company GSTIN' });
+    if (doc.billing_address?.gstin) validateGstin(doc.billing_address.gstin, { label: 'Party GSTIN' });
+    const computed = await computeTaxes(doc, { posBasis: (await settingsOf(req.orgId)).pos_basis });
+    if (computed.doc_type === 'purchase_invoice') {
+      // set_or_validate_itc_claim_period: default to the posting month; later matches / IMS actions move it
+      const existing = await repo.getDocument(req.orgId, computed.doc_type, computed.name, fiscalYear(computed.posting_date));
+      if (!computed.itc_claim_period) computed.itc_claim_period = existing?.itc_claim_period || formatPeriod(computed.posting_date);
+      if (computed.itc_claim_period !== DEFERRED && !/^(0[1-9]|1[0-2])\d{4}$/.test(computed.itc_claim_period)) {
+        throw new GstValidationError('ITC_CLAIM_PERIOD_FORMAT', `ITC Claim Period '${computed.itc_claim_period}' must be in MMYYYY format`, { field: 'itc_claim_period' });
+      }
+    }
+    res.status(201).json(await repo.saveDocument(req.orgId, computed));
+  }));
+
+  r.get('/documents/:docType/:name', ah(async (req, res) => res.json(await load(req))));
+
+  // ISD recipient invoices and ITC reversal / reclaim journals: amounts as given, no tax computation
+  r.post('/adjustments', ah(async (req, res) => {
+    const doc = assertGstAdjustment(req.body);
+    validateGstin(doc.company_gstin, { label: 'Company GSTIN' });
+    if (doc.isd_gstin) validateGstin(doc.isd_gstin, { label: 'ISD GSTIN' });
+    if (doc.doc_type === 'isd_recipient_invoice' && !doc.itc_claim_period) {
+      const existing = await repo.getDocument(req.orgId, doc.doc_type, doc.name, fiscalYear(doc.posting_date));
+      doc.itc_claim_period = existing?.itc_claim_period || formatPeriod(doc.posting_date);
+    }
+    res.status(201).json(await repo.saveDocument(req.orgId, doc));
+  }));
+
+  r.post('/documents/:docType/:name/cancel', ah(async (req, res) => {
+    const d = await load(req);
+    if (d.irn) throw new GstValidationError('CANCEL_EINVOICE_FIRST', 'Cancel the e-Invoice before cancelling the document');
+    await repo.updateDocument(req.orgId, d, { docstatus: 2 });
+    res.json({ ...d, docstatus: 2 });
+  }));
+
+  // ---------- e-Invoice ----------
+  r.get('/documents/:docType/:name/e-invoice/payload', ah(async (req, res) => {
+    res.json(buildEInvoicePayload(await load(req), await settingsOf(req.orgId), opts()));
+  }));
+
+  r.post('/documents/:docType/:name/e-invoice', ah(async (req, res) => {
+    const doc = await load(req); const settings = await settingsOf(req.orgId);
+    const payload = buildEInvoicePayload(doc, settings, opts()); // validation errors before any portal call
+    void payload;
+    res.json(await generateWithRetry('e-Invoice', { repo, orgId: req.orgId, doc, settings, api: await portal(req.orgId, settings), today: now() }));
+  }));
+
+  r.post('/documents/:docType/:name/e-invoice/cancel', ah(async (req, res) => {
+    const d = await load(req); const settings = await settingsOf(req.orgId);
+    const { reason, remark } = req.body || {};
+    if (!d.irn) throw new GstValidationError('EINV_NOT_GENERATED', 'No e-Invoice found for this document');
+    if (!EINV_CANCEL[reason]) throw new GstValidationError('CANCEL_REASON', `reason must be one of ${Object.keys(EINV_CANCEL).join(', ')}`);
+    const { einvoice } = await portal(req.orgId, settings);
+    const result = await einvoice.cancelIrn({ Irn: d.irn, Cnlrsn: EINV_CANCEL[reason], Cnlrem: remark || reason });
+    await repo.logEInvoice(req.orgId, { irn: d.irn, is_cancelled: true, cancel_reason_code: reason, cancel_remark: remark || reason, cancelled_on: result.CancelDate ?? now().toISOString() });
+    await repo.updateDocument(req.orgId, d, { irn: '', einvoice_status: 'Cancelled' });
+    res.json({ cancelled: true, irn: d.irn });
+  }));
+
+  // ---------- e-Waybill ----------
+  r.post('/documents/:docType/:name/e-waybill', ah(async (req, res) => {
+    const doc = await load(req); const settings = await settingsOf(req.orgId);
+    res.json(await generateWithRetry('e-Waybill', { repo, orgId: req.orgId, doc, settings, api: await portal(req.orgId, settings), today: now() }));
+  }));
+
+  const ewbAction = (path, build, call) => r.post(`/documents/:docType/:name/e-waybill/${path}`, ah(async (req, res) => {
+    const d = await load(req); const settings = await settingsOf(req.orgId);
+    const data = build(new EWaybillData(d, settings, opts()), req.body || {}, now());
+    const { ewaybill } = await portal(req.orgId, settings);
+    const result = await ewaybill[call](data);
+    if (path === 'cancel') await repo.updateDocument(req.orgId, d, { ewaybill: '' });
+    res.json({ ok: true, result });
+  }));
+  ewbAction('cancel', (e, b, n) => e.getDataForCancellation(b, { createdOn: b.created_on, now: n }), 'cancelEWaybill');
+  ewbAction('vehicle', (e, b, n) => e.getUpdateVehicleData(b, { validUpto: b.valid_upto, now: n }), 'updateVehicleInfo');
+  ewbAction('transporter', (e, b, n) => e.getUpdateTransporterData(b, { validUpto: b.valid_upto, now: n }), 'updateTransporter');
+  ewbAction('extend', (e, b, n) => e.getExtendValidityData(b, { validUpto: b.valid_upto, now: n }), 'extendValidity');
+
+  // ---------- HSN / SAC lookup ----------
+  r.get('/hsn', ah(async (req, res) => {
+    if (!repo.db) throw new GstValidationError('HSN_NOT_AVAILABLE', 'HSN master is available with MongoRepository only');
+    res.json(await searchHsn(repo.db, req.query.q, { minLength: Number(req.query.min_length) || 4 }));
+  }));
+
+  // ---------- GSTIN ----------
+  r.get('/gstin/:gstin', ah(async (req, res) => {
+    const gstin = validateGstin(req.params.gstin);
+    const cached = await repo.getGstin(gstin);
+    if (cached && !req.query.refresh) return res.json(cached);
+    const settings = await settingsOf(req.orgId);
+    if (!portalFor) return res.json({ gstin, gst_category: guessGstCategory(gstin, 'India'), source: 'offline' });
+    const { einvoice } = await portal(req.orgId, settings);
+    const info = await einvoice.getGstinInfo(gstin);
+    // 3028 = GSTIN does not exist; 3029 = exists but not active (IGNORED_ERROR_CODES upstream)
+    if (info.error_code === '3028') throw new GstValidationError('GSTIN_NOT_FOUND', `GSTIN ${gstin} is not registered on the GST portal`, { field: 'gstin' });
+    if (info.error_code) {
+      const out = { gstin, status: 'Inactive', gst_category: guessGstCategory(gstin, 'India'), source: 'portal', portal_message: info.error_message };
+      await repo.saveGstin(out);
+      return res.json(out);
+    }
+    const out = {
+      gstin, legal_name: info.LegalName ?? null, trade_name: info.TradeName ?? null,
+      status: { ACT: 'Active', CNL: 'Cancelled', INA: 'Inactive', PRO: 'Provisional', SUS: 'Suspended' }[info.Status] ?? info.Status ?? null,
+      is_blocked: info.BlkStatus === 'B', gst_category: guessGstCategory(gstin, 'India'),
+      registration_date: info.DtReg ?? null, cancelled_date: info.DtDReg ?? null,
+      address: info.AddrBnm || info.AddrSt ? {
+        address_line1: [info.AddrBno, info.AddrBnm].filter(Boolean).join(', ') || null, address_line2: [info.AddrFlno, info.AddrSt].filter(Boolean).join(', ') || null,
+        city: info.AddrLoc ?? null, pincode: info.AddrPncd ? String(info.AddrPncd) : null, gst_state_number: info.StateCode ? String(info.StateCode).padStart(2, '0') : gstin.slice(0, 2),
+      } : null,
+      source: 'portal',
+    };
+    await repo.saveGstin(out);
+    res.json(out);
+  }));
+
+  // ---------- Returns ----------
+  const gstr1 = ah(async (req, res) => {
+    const { gstin, period, filing_preference: filingPreference = 'Monthly' } = req.query;
+    if (req.query.strict) await assertBooksInSync(repo, req.orgId, gstin, period);
+    const { advances_received: advancesReceived = [], advances_adjusted: advancesAdjusted = [] } = req.method === 'POST' ? req.body || {} : {};
+    validateGstin(gstin, { label: 'GSTIN' });
+    const { fromDate, toDate } = gstr1Range(period, filingPreference);
+    const filedDocKeys = filingPreference === 'Quarterly' ? await filedIffKeys(repo, req.orgId, gstin, period) : [];
+    const docs = await repo.listDocuments({ orgId: req.orgId, companyGstin: gstin, fromDate, toDate });
+    const { books, json } = buildGstr1(docs, { companyGstin: gstin, period, fromDate, toDate, advancesReceived, advancesAdjusted, filingPreference, filedDocKeys });
+    const prev = await repo.getReturn(req.orgId, 'GSTR1', gstin, period);
+    await repo.saveReturn(req.orgId, { ...(prev || {}), return_type: 'GSTR1', gstin, period, filing_preference: filingPreference, books, json, generated_at: now(), fiscal_year: fiscalYear(fromDate) });
+    res.json(req.query.format === 'json' ? json : { books, json, summary: summarizeGstr1(storeShape(books), fromDate) });
+  });
+  r.get('/returns/gstr1', gstr1);
+  // GSTR-3B: GET for the JSON; POST to include advances (11A/11B) rows
+  const gstr3b = ah(async (req, res) => {
+    const { gstin, period } = req.query;
+    validateGstin(gstin, { label: 'GSTIN' });
+    const { fromDate, toDate } = periodRange(period);
+    if (req.query.strict) await assertBooksInSync(repo, req.orgId, gstin, period);
+    const body = req.method === 'POST' ? req.body || {} : {};
+    const docs = await repo.listDocuments({ orgId: req.orgId, companyGstin: gstin, fromDate, toDate });
+    const filterBy = req.query.filter_by === 'ITC Claim Period' ? 'ITC Claim Period' : 'Posting Date';
+    // with ITC Claim Period, purchases posted earlier but claimed this month count too
+    const pool = filterBy === 'ITC Claim Period' ? await repo.listDocuments({ orgId: req.orgId, companyGstin: gstin }) : docs;
+    const json = buildGstr3b(pool, { companyGstin: gstin, period, fromDate, toDate, filterBy, advancesReceived: body.advances_received, advancesAdjusted: body.advances_adjusted, settings: await settingsOf(req.orgId) });
+    await repo.saveReturn(req.orgId, { return_type: 'GSTR3B', gstin, period, json, generated_at: now() });
+    res.json(json);
+  });
+  r.get('/returns/gstr3b', gstr3b);
+  // update_gstr3b_filing_status: frozen ITC claim periods follow this
+  r.post('/returns/gstr3b/filing-status', ah(async (req, res) => {
+    const { gstin, period, status } = req.body || {};
+    validateGstin(gstin, { label: 'GSTIN' }); periodRange(period);
+    if (!['Filed', 'Not Filed'].includes(status)) throw new GstValidationError('FILING_STATUS', 'status must be Filed or Not Filed');
+    const prev = await repo.getReturn(req.orgId, 'GSTR3B', gstin, period);
+    await repo.saveReturn(req.orgId, { ...(prev || {}), return_type: 'GSTR3B', gstin, period, filing_status: status });
+    res.json({ gstin, period, filing_status: status });
+  }));
+  r.post('/returns/gstr3b', gstr3b);
+
+  // ---------- Reports ----------
+  const reportArgs = (q) => { validateGstin(q.gstin, { label: 'GSTIN' }); return { companyGstin: q.gstin, fromDate: q.from_date, toDate: q.to_date }; };
+  const docsFor = (req, a) => repo.listDocuments({ orgId: req.orgId, companyGstin: a.companyGstin, fromDate: a.fromDate, toDate: a.toDate });
+  r.get('/reports/:name', ah(async (req, res) => {
+    const a = reportArgs(req.query);
+    if (!a.fromDate || !a.toDate || a.toDate < a.fromDate) throw new GstValidationError('REPORT_DATES', 'from_date and to_date are required and to_date must not be before from_date');
+    const docs = await docsFor(req, a);
+    const name = req.params.name;
+    if (name === 'tax-rate-summary') return res.json(taxRateWiseSummary(docs, { ...a, voucherType: req.query.voucher_type || 'Sales Invoice' }));
+    if (name === 'hsn-outward') return res.json(hsnSummaryOutward(docs, a));
+    if (name === 'hsn-inward') return res.json(hsnSummaryInward(docs, a));
+    if (name === 'sales-register') return res.json(register(docs, { ...a, docType: 'sales_invoice' }));
+    if (name === 'purchase-register') return res.json(register(docs, { ...a, docType: 'purchase_invoice' }));
+    if (name === 'e-invoice-summary') return res.json(eInvoiceSummary(docs, { ...a, settings: await settingsOf(req.orgId) }));
+    throw new GstValidationError('REPORT_UNKNOWN', `Unknown report ${name}`);
+  }));
+
+  // ---------- Books check (nightly + before filing) ----------
+  r.post('/books-check', ah(async (req, res) => {
+    const { gstin, period, ledger = [], tolerance } = req.body || {};
+    validateGstin(gstin, { label: 'GSTIN' });
+    res.json(await runBooksCheck(repo, req.orgId, { companyGstin: gstin, period, ...periodRange(period), ledger, tolerance }));
+  }));
+  r.post('/returns/gstr1', gstr1); // POST to include advances (11A/11B) rows in the body
+
+  // GSTR-2A / 2B: upload the JSON downloaded from the portal (or fetched by a portal job)
+  r.post('/returns/:type(gstr2a|gstr2b)/import', ah(async (req, res) => {
+    const type = req.params.type === 'gstr2b' ? '2B' : '2A';
+    const body = req.body || {};
+    const json = type === '2B' && body.data ? body.data : body; // accept the portal envelope or its data
+    validateGstin(json.gstin, { label: 'GSTIN' });
+    res.json(await importReturn(repo, req.orgId, type, json, { gstin: json.gstin }));
+  }));
+  // ---------- Purchase reconciliation ----------
+  const recoOpts = (src) => ({ companyGstin: src.company_gstin, fromDate: src.from_date, toDate: src.to_date, gstReturn: src.gst_return || 'GSTR 2B', includeIgnored: Boolean(src.include_ignored) });
+  r.post('/reconciliation/run', ah(async (req, res) => {
+    const { matches, ...summary } = await runReconciliation(repo, req.orgId, recoOpts(req.body || {}));
+    res.json({ ...summary, data: await getReconciliationData(repo, req.orgId, recoOpts(req.body || {})) });
+  }));
+  r.get('/reconciliation', ah(async (req, res) => res.json(await getReconciliationData(repo, req.orgId, recoOpts(req.query)))));
+  r.post('/reconciliation/link', ah(async (req, res) => { await linkDocuments(repo, req.orgId, { inwardSupply: req.body.inward_supply, purchaseInvoice: req.body.purchase_invoice, fiscalYear: req.body.fiscal_year }); res.json({ ok: true }); }));
+  r.post('/reconciliation/unlink', ah(async (req, res) => { await unlinkDocuments(repo, req.orgId, { inwardSupply: req.body.inward_supply }); res.json({ ok: true }); }));
+  r.post('/reconciliation/action', ah(async (req, res) => { await applyAction(repo, req.orgId, { inwardSupply: req.body.inward_supply, purchaseInvoice: req.body.purchase_invoice, action: req.body.action }); res.json({ ok: true }); }));
+
+  // ---------- IMS (Invoice Management System) ----------
+  r.post('/ims/import', ah(async (req, res) => {
+    const { gstin, data } = req.body || {};
+    validateGstin(gstin, { label: 'GSTIN' });
+    res.json(await importIms(repo, req.orgId, { gstin }, data || {}));
+  }));
+  r.post('/ims/action', ah(async (req, res) => {
+    await updateImsAction(repo, req.orgId, req.body?.inward_supplies || [], req.body?.action, req.body?.ims_period || null);
+    res.json({ ok: true });
+  }));
+  r.get('/ims/upload', ah(async (req, res) => res.json(await getImsUploadData(repo, req.orgId, req.query.gstin, req.query.type || 'save'))));
+  r.post('/ims/uploaded', ah(async (req, res) => {
+    await markImsUploaded(repo, req.orgId, req.body.gstin, req.body.uploaded || {}, req.body.error_report || []);
+    res.json({ ok: true });
+  }));
+
+  r.get('/inward-supplies', ah(async (req, res) => {
+    const { gstin, return_period_2b: p2b, classification } = req.query;
+    const q = { ...(gstin && { company_gstin: gstin }), ...(p2b && { return_period_2b: p2b }), ...(classification && { classification }) };
+    res.json(await repo.listInwardSupplies(req.orgId, q));
+  }));
+
+  // ---------- GST portal (taxpayer returns API, OTP based) ----------
+  const rapi = async (req, gstin) => {
+    validateGstin(gstin, { label: 'GSTIN' });
+    if (!returnsApiFor) throw new GstValidationError('GSP_NOT_CONFIGURED', 'GST portal (returns) access is not configured');
+    return returnsApiFor(req.orgId, gstin);
+  };
+  r.post('/portal/otp/request', ah(async (req, res) => { const api = await rapi(req, req.body?.gstin); await api.requestOtp(); }));
+  r.post('/portal/otp/verify', ah(async (req, res) => res.json(await (await rapi(req, req.body?.gstin)).authenticate(String(req.body?.otp || '')))));
+  r.get('/portal/filing-preference', ah(async (req, res) => res.json((await (await rapi(req, req.query.gstin)).fetchFilingPreference(req.query.fy)).result)));
+  const flow = (fn) => ah(async (req, res) => {
+    const src = { ...req.query, ...(req.body || {}) };
+    res.json(await fn(await rapi(req, src.gstin), req, src));
+  });
+  r.post('/portal/gstr2b/download', flow((api, req, q) => downloadGstr2b(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
+  r.post('/portal/gstr2a/download', flow((api, req, q) => downloadGstr2a(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
+  r.post('/portal/ims/download', flow((api, req, q) => downloadIms(api, repo, req.orgId, { gstin: q.gstin })));
+  r.post('/portal/ims/download/complete', flow((api, req, q) => completeQueuedIms(api, repo, req.orgId, { gstin: q.gstin, token: q.token })));
+  r.post('/portal/ims/upload', flow((api, req, q) => uploadIms(api, repo, req.orgId, { gstin: q.gstin, requestType: q.type || 'save' })));
+  r.get('/portal/ims/upload/status', flow((api, req, q) => checkImsUpload(api, repo, req.orgId, { gstin: q.gstin, transactionId: q.transaction_id })));
+  r.post('/portal/gstr1/upload', flow(async (api, req, q) => {
+    const pref = q.filing_preference || 'Monthly';
+    const { fromDate, toDate } = gstr1Range(q.period, pref);
+    await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
+    const docs = await repo.listDocuments({ orgId: req.orgId, companyGstin: q.gstin, fromDate, toDate });
+    const filedDocKeys = pref === 'Quarterly' ? await filedIffKeys(repo, req.orgId, q.gstin, q.period) : [];
+    const { books, json } = buildGstr1(docs, { companyGstin: q.gstin, period: q.period, fromDate, toDate, advancesReceived: q.advances_received, advancesAdjusted: q.advances_adjusted, filingPreference: pref, filedDocKeys });
+    const prev = await repo.getReturn(req.orgId, 'GSTR1', q.gstin, q.period);
+    await repo.saveReturn(req.orgId, { ...(prev || {}), return_type: 'GSTR1', gstin: q.gstin, period: q.period, filing_preference: pref, books, json, generated_at: now() });
+    return uploadGstr1(api, repo, req.orgId, { gstin: q.gstin, period: q.period, json });
+  }));
+  r.post('/portal/gstr1/compare', flow((api, req, q) => compareGstr1WithPortal(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
+  // GSTR-3B on the portal
+  r.post('/portal/gstr3b/save', flow(async (api, req, q) => {
+    await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
+    const { fromDate, toDate } = periodRange(q.period);
+    const filterBy = q.filter_by === 'ITC Claim Period' ? 'ITC Claim Period' : 'Posting Date';
+    const docs = filterBy === 'ITC Claim Period' ? await repo.listDocuments({ orgId: req.orgId, companyGstin: q.gstin }) : await repo.listDocuments({ orgId: req.orgId, companyGstin: q.gstin, fromDate, toDate });
+    const json = buildGstr3b(docs, { companyGstin: q.gstin, period: q.period, fromDate, toDate, filterBy, advancesReceived: q.advances_received, advancesAdjusted: q.advances_adjusted, settings: await settingsOf(req.orgId) });
+    return saveGstr3bToPortal(api, repo, req.orgId, { gstin: q.gstin, period: q.period, json });
+  }));
+  r.get('/portal/gstr3b/view', flow((api, req, q) => gstr3bPortalView(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
+  r.post('/portal/gstr3b/submit', flow((api, req, q) => submitGstr3b(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
+  r.post('/portal/gstr3b/offset', flow((api, req, q) => offsetGstr3bLiability(api, repo, req.orgId, { gstin: q.gstin, period: q.period, offset: q.offset })));
+  r.post('/portal/gstr3b/file', flow(async (api, req, q) => {
+    await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
+    return fileGstr3b(api, repo, req.orgId, { gstin: q.gstin, period: q.period, pan: q.pan, evcOtp: q.evc_otp });
+  }));
+  r.post('/portal/returns/complete', flow((api, req, q) => completeQueuedReturn(api, repo, req.orgId, { gstin: q.gstin, type: q.type === '2A' ? '2A' : '2B', period: q.period, token: q.token })));
+  r.post('/portal/gstr2b/regenerate', flow((api, req, q) => regenerateGstr2b(api, { period: q.period })));
+  r.get('/portal/gstr2b/regenerate/status', flow((api, req, q) => gstr2bRegenerationStatus(api, { transactionId: q.transaction_id })));
+  r.get('/portal/gstr1/status', flow((api, req, q) => gstr1UploadStatus(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
+  r.post('/portal/gstr1/proceed', flow((api, req, q) => proceedGstr1(api, repo, req.orgId, { gstin: q.gstin, period: q.period, isNil: Boolean(q.is_nil) })));
+  r.post('/portal/gstr1/file', flow(async (api, req, q) => {
+    await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
+    return fileGstr1(api, repo, req.orgId, { gstin: q.gstin, period: q.period, pan: q.pan, evcOtp: q.evc_otp });
+  }));
+
+  // ---------- Excel exports in the portal's own formats ----------
+  r.get('/exports/gstr1', ah(async (req, res) => {
+    const { gstin, period } = req.query;
+    validateGstin(gstin, { label: 'GSTIN' }); periodRange(period);
+    const log = await repo.getReturn(req.orgId, 'GSTR1', gstin, period);
+    if (!log?.books) throw new GstValidationError('NOT_FOUND', 'Generate GSTR-1 for this period first');
+    const type = req.query.type || 'gov';
+    let out;
+    if (type === 'gov') out = await exportGstr1Excel({ books: log.books, gstin, period });
+    else if (type === 'books') out = await exportGstr1BooksExcel({ books: log.books, gstin, period });
+    else if (type === 'reconcile') {
+      if (!log.reconcile) throw new GstValidationError('NOT_FOUND', 'Compare GSTR-1 with the portal first');
+      out = await exportGstr1ReconcileExcel({ reconcile: log.reconcile, filingFrom: periodRange(period).fromDate, gstin, period });
+    } else throw new GstValidationError('EXPORT_TYPE', 'type must be gov, books or reconcile');
+    res.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('content-disposition', `attachment; filename="${out.name}"`);
+    res.end(out.buffer);
+  }));
+  r.get('/exports/purchase-reconciliation', ah(async (req, res) => {
+    const q = req.query; validateGstin(q.company_gstin, { label: 'GSTIN' });
+    const rows = await getReconciliationData(repo, req.orgId, recoOpts(q));
+    const out = await exportReconciliationExcel({ rows, gstin: q.company_gstin, fromDate: q.from_date, toDate: q.to_date });
+    res.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('content-disposition', `attachment; filename="${out.name}"`);
+    res.end(out.buffer);
+  }));
+  r.get('/exports/:type(gstr2a|gstr2b)', ah(async (req, res) => {
+    const { gstin } = req.query;
+    validateGstin(gstin, { label: 'GSTIN' });
+    const periods = String(req.query.periods || '').split(',').filter(Boolean);
+    periods.forEach(periodRange);
+    if (!periods.length) throw new GstValidationError('PERIODS_REQUIRED', 'periods=MMYYYY[,MMYYYY...] is required');
+    const type = req.params.type === 'gstr2b' ? 'GSTR2B' : 'GSTR2A';
+    const rawByPeriod = {};
+    for (const p of periods) { const log = await repo.getReturn(req.orgId, type, gstin, p); if (log?.raw) rawByPeriod[p] = log.raw; }
+    if (!Object.keys(rawByPeriod).length) throw new GstValidationError('NOT_FOUND', `No ${type} data downloaded for ${periods.join(', ')}`);
+    const names = (await repo.getGstin(gstin)) || {};
+    let out;
+    if (type === 'GSTR2B') out = await exportGstr2b({ gstin, periods, rawByPeriod, names });
+    else {
+      const supplierNames = {};
+      for (const s of await repo.listInwardSupplies(req.orgId, { company_gstin: gstin })) if (s.supplier_name) supplierNames[s.supplier_gstin] = s.supplier_name;
+      out = await exportGstr2a({ gstin, periods, rawByPeriod, names, supplierNames });
+    }
+    if (!out) throw new GstValidationError('NOT_FOUND', 'Nothing to export');
+    res.setHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('content-disposition', `attachment; filename="${out.name}"`);
+    res.end(out.buffer);
+  }));
+
+  // ---------- errors ----------
+  // eslint-disable-next-line no-unused-vars
+  r.use((err, _req, res, _next) => {
+    if (err instanceof GstValidationError) return res.status(422).json({ ...err.toJSON(), details: err.details });
+    if (err instanceof OtpRequiredError) return res.status(428).json({ code: 'OTP_REQUIRED', message: err.message });
+    if (err instanceof InvalidOtpError) return res.status(422).json({ code: 'INVALID_OTP', message: err.message });
+    if (err instanceof GstServerError) return res.status(503).json({ code: 'PORTAL_UNAVAILABLE', message: err.message, retryable: true, auto_retry: Boolean(err.autoRetry) });
+    if (err instanceof GstApiError) return res.status(502).json({ code: 'PORTAL_ERROR', message: err.message, portal_codes: err.codes });
+    if (err.type === 'entity.parse.failed') return res.status(400).json({ code: 'BAD_JSON', message: 'Invalid JSON body' });
+    console.error(err); // eslint-disable-line no-console
+    return res.status(500).json({ code: 'INTERNAL', message: 'Internal error' });
+  });
+  return r;
+}

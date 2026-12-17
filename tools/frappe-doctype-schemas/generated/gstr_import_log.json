@@ -1,0 +1,153 @@
+{
+  "doctype": "GSTR Import Log",
+  "collection": "gstr_import_log",
+  "source": "india_compliance/gst_india/doctype/gstr_import_log/gstr_import_log.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GSTIN"
+        },
+        "classification": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Classification"
+        },
+        "return_period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Return Period"
+        },
+        "last_updated_on": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Last updated on"
+        },
+        "return_type": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Return Type"
+        },
+        "data_not_found": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Data not Found"
+        },
+        "request_id": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Request ID"
+        },
+        "request_time": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Request Time"
+        },
+        "dont_redownload": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Redownload not Required"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "gstin": 1
+      },
+      "name": "gstin_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "classification": 1
+      },
+      "name": "classification_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "return_period": 1
+      },
+      "name": "return_period_idx"
+    }
+  ]
+}

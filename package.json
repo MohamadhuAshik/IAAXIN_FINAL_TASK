@@ -1,0 +1,39 @@
+{
+  "name": "@nde/gst-core",
+  "version": "0.9.0",
+  "description": "Node.js + MongoDB port of resilient-tech/india-compliance (GST core only)",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./constants": "./src/constants/index.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "license": "GPL-3.0-only",
+  "scripts": {
+    "test": "node --test test/*.test.js && GST_TEST_REPO=mongo node --test test/service.test.js test/reconcile-service.test.js test/gstr3b-reports.test.js test/portal-flows.test.js",
+    "seed:hsn": "node scripts/seed-hsn.js",
+    "ensure:collections": "node scripts/ensure-collections.js"
+  },
+  "peerDependencies": {
+    "mongodb": ">=6"
+  },
+  "peerDependenciesMeta": {
+    "mongodb": {
+      "optional": true
+    }
+  },
+  "dependencies": {
+    "ajv": "8.17.1",
+    "ajv-formats": "3.0.1",
+    "dotenv": "^18.0.10",
+    "exceljs": "4.4.0",
+    "express": "^4.21.2",
+    "jszip": "^3.10.2"
+  },
+  "devDependencies": {
+    "mongodb": "^6.12.0"
+  }
+}

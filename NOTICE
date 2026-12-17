@@ -1,0 +1,5 @@
+This package is a derivative work of India Compliance
+(https://github.com/resilient-tech/india-compliance), Copyright (c) Resilient Tech and
+contributors, licensed under the GNU General Public License v3.0. This port is distributed
+under the same licence. Constants in src/constants/upstream.json and data seeded by
+scripts/seed-hsn.js are generated directly from the upstream project.

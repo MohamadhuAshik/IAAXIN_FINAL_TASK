@@ -1,0 +1,576 @@
+{
+  "doctype": "ISD Distribution Invoice",
+  "collection": "gst_isd_distribution_invoice",
+  "source": "india_compliance/gst_india/doctype/isd_distribution_invoice/isd_distribution_invoice.json",
+  "single": false,
+  "submittable": true,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "naming_series",
+        "company",
+        "posting_date",
+        "company_address",
+        "party_address",
+        "source_items",
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "naming_series": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "ISDD-.YYYY.-",
+            null
+          ],
+          "description": "Series"
+        },
+        "is_credit_note": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Credit Note"
+        },
+        "taxes": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "account_head"
+            ],
+            "properties": {
+              "gst_tax_type": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "GST Tax Type"
+              },
+              "tax_amount": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Tax Amount"
+              },
+              "account_head": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Account Head"
+              },
+              "project": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Project"
+              },
+              "description": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Description"
+              },
+              "cost_center": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cost Center"
+              }
+            }
+          },
+          "description": "taxes"
+        },
+        "is_ineligible_for_itc": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Ineligible for Input Tax Credit"
+        },
+        "total_tax": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total Eligible"
+        },
+        "amended_from": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Amended From"
+        },
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "posting_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Posting Date"
+        },
+        "cost_center": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Cost Center"
+        },
+        "credit_note_against": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Credit Note Against"
+        },
+        "project": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Project"
+        },
+        "company_address": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Select Company Address (Distributor)"
+        },
+        "party_address": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Select Party Address (Recipient)"
+        },
+        "party_type": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Party Type"
+        },
+        "party_address_display": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Party Address"
+        },
+        "company_address_display": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company Address"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "company_pos": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company Place of Supply"
+        },
+        "party_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Party GSTIN"
+        },
+        "party_pos": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Party Place of Supply"
+        },
+        "party": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Party"
+        },
+        "source_items": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "properties": {
+              "total_igst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Total IGST"
+              },
+              "total_cgst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Total CGST"
+              },
+              "total_sgst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Total SGST"
+              },
+              "total_cess": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Total CESS"
+              },
+              "total_cess_non_advol": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Total CESS Non Advol"
+              },
+              "distributed_igst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Distributed IGST"
+              },
+              "distributed_cgst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Distributed CGST"
+              },
+              "distributed_sgst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Distributed SGST"
+              },
+              "distributed_cess": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Distributed CESS"
+              },
+              "distributed_cess_non_advol": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Distributed CESS Non Advol"
+              },
+              "item_code": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Item"
+              },
+              "item_name": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Item Name"
+              },
+              "cost_center": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cost Center"
+              },
+              "project": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Project"
+              },
+              "purchase_invoice_item": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Purchase Invoice Item"
+              },
+              "expense_head": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Expense Head"
+              },
+              "gst_hsn_code": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "HSN/SAC"
+              },
+              "distributed_expense": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Distributed Expense"
+              },
+              "total_expense": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Total Expense"
+              }
+            }
+          },
+          "description": "source_items"
+        },
+        "remarks": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Remarks"
+        },
+        "branch_turnover": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Recipient Branch Turnover"
+        },
+        "total_turnover": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total Turnover"
+        },
+        "distribution_ratio": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Distribution Ratio(%)"
+        },
+        "is_against_party": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is against Customer/Supplier"
+        },
+        "purchase_invoice": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Purchase Invoice"
+        },
+        "total_expense": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total Expense"
+        },
+        "grand_total": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Grand Total"
+        },
+        "isd_provisional_account": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "ISD Provisional Account"
+        },
+        "isd_provisional_amount": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "ISD Provisional Amount"
+        },
+        "party_address_copy": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Party Address (Recipient)"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "docstatus": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "description": "0 Draft, 1 Submitted, 2 Cancelled"
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "amended_from": 1
+      },
+      "name": "amended_from_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "posting_date": 1
+      },
+      "name": "posting_date_idx"
+    }
+  ]
+}

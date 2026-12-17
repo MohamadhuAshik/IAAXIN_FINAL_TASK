@@ -1,0 +1,640 @@
+{
+ "b2b": [
+  {
+   "label": "GSTIN/UIN of Recipient",
+   "fieldname": "customer_gstin",
+   "transform": null
+  },
+  {
+   "label": "Receiver Name",
+   "fieldname": "customer_name",
+   "transform": null
+  },
+  {
+   "label": "Invoice Number",
+   "fieldname": "document_number",
+   "transform": null
+  },
+  {
+   "label": "Invoice date",
+   "fieldname": "document_date",
+   "transform": "date"
+  },
+  {
+   "label": "Invoice Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Place Of Supply",
+   "fieldname": "place_of_supply",
+   "transform": null
+  },
+  {
+   "label": "Reverse Charge",
+   "fieldname": "reverse_charge",
+   "transform": null
+  },
+  {
+   "label": "Applicable % of Tax Rate",
+   "fieldname": "diff_percentage",
+   "transform": "truthy"
+  },
+  {
+   "label": "Invoice Type",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "E-Commerce GSTIN",
+   "fieldname": "_ecommerce_gstin",
+   "transform": null
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "cess_amount",
+   "transform": null
+  }
+ ],
+ "b2cl": [
+  {
+   "label": "Invoice Number",
+   "fieldname": "document_number",
+   "transform": null
+  },
+  {
+   "label": "Invoice date",
+   "fieldname": "document_date",
+   "transform": "date"
+  },
+  {
+   "label": "Invoice Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Place Of Supply",
+   "fieldname": "place_of_supply",
+   "transform": null
+  },
+  {
+   "label": "Applicable % of Tax Rate",
+   "fieldname": "diff_percentage",
+   "transform": "truthy"
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "cess_amount",
+   "transform": null
+  },
+  {
+   "label": "E-Commerce GSTIN",
+   "fieldname": "_ecommerce_gstin",
+   "transform": null
+  }
+ ],
+ "b2cs": [
+  {
+   "label": "Type",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "Place Of Supply",
+   "fieldname": "place_of_supply",
+   "transform": null
+  },
+  {
+   "label": "Applicable % of Tax Rate",
+   "fieldname": "diff_percentage",
+   "transform": "truthy"
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "total_taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "total_cess_amount",
+   "transform": null
+  },
+  {
+   "label": "E-Commerce GSTIN",
+   "fieldname": "_ecommerce_gstin",
+   "transform": null
+  }
+ ],
+ "supeco": [
+  {
+   "label": "Nature of Supply",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "GSTIN of E-Commerce Operator",
+   "fieldname": "ecommerce_gstin",
+   "transform": null
+  },
+  {
+   "label": "E-Commerce Operator Name",
+   "fieldname": "ecommerce_operator_name",
+   "transform": null
+  },
+  {
+   "label": "Net value of supplies",
+   "fieldname": "total_taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Integrated tax",
+   "fieldname": "total_igst_amount",
+   "transform": null
+  },
+  {
+   "label": "Central tax",
+   "fieldname": "total_cgst_amount",
+   "transform": null
+  },
+  {
+   "label": "State/UT tax",
+   "fieldname": "total_sgst_amount",
+   "transform": null
+  },
+  {
+   "label": "Cess",
+   "fieldname": "total_cess_amount",
+   "transform": null
+  }
+ ],
+ "cdnr": [
+  {
+   "label": "GSTIN/UIN of Recipient",
+   "fieldname": "customer_gstin",
+   "transform": null
+  },
+  {
+   "label": "Receiver Name",
+   "fieldname": "customer_name",
+   "transform": null
+  },
+  {
+   "label": "Note Number",
+   "fieldname": "document_number",
+   "transform": null
+  },
+  {
+   "label": "Note Date",
+   "fieldname": "document_date",
+   "transform": "date"
+  },
+  {
+   "label": "Note Type",
+   "fieldname": "transaction_type",
+   "transform": "first"
+  },
+  {
+   "label": "Place Of Supply",
+   "fieldname": "place_of_supply",
+   "transform": null
+  },
+  {
+   "label": "Reverse Charge",
+   "fieldname": "reverse_charge",
+   "transform": null
+  },
+  {
+   "label": "Note Supply Type",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "Note Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Applicable % of Tax Rate",
+   "fieldname": "diff_percentage",
+   "transform": "truthy"
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "cess_amount",
+   "transform": null
+  }
+ ],
+ "cdnur": [
+  {
+   "label": "UR Type",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "Note Number",
+   "fieldname": "document_number",
+   "transform": null
+  },
+  {
+   "label": "Note Date",
+   "fieldname": "document_date",
+   "transform": "date"
+  },
+  {
+   "label": "Note Type",
+   "fieldname": "transaction_type",
+   "transform": null
+  },
+  {
+   "label": "Place Of Supply",
+   "fieldname": "place_of_supply",
+   "transform": "ignore_if_export"
+  },
+  {
+   "label": "Note Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Applicable % of Tax Rate",
+   "fieldname": "diff_percentage",
+   "transform": "truthy"
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "cess_amount",
+   "transform": null
+  }
+ ],
+ "exp": [
+  {
+   "label": "Export Type",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "Invoice Number",
+   "fieldname": "document_number",
+   "transform": null
+  },
+  {
+   "label": "Invoice date",
+   "fieldname": "document_date",
+   "transform": "date"
+  },
+  {
+   "label": "Invoice Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Port Code",
+   "fieldname": "shipping_port_code",
+   "transform": null
+  },
+  {
+   "label": "Shipping Bill Number",
+   "fieldname": "shipping_bill_number",
+   "transform": null
+  },
+  {
+   "label": "Shipping Bill Date",
+   "fieldname": "shipping_bill_date",
+   "transform": "date"
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "cess_amount",
+   "transform": null
+  }
+ ],
+ "at": [
+  {
+   "label": "Place Of Supply",
+   "fieldname": "place_of_supply",
+   "transform": null
+  },
+  {
+   "label": "Applicable % of Tax Rate",
+   "fieldname": "diff_percentage",
+   "transform": "truthy"
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Gross Advance Received",
+   "fieldname": "total_taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "total_cess_amount",
+   "transform": null
+  }
+ ],
+ "txpd": [
+  {
+   "label": "Place Of Supply",
+   "fieldname": "place_of_supply",
+   "transform": null
+  },
+  {
+   "label": "Applicable % of Tax Rate",
+   "fieldname": "diff_percentage",
+   "transform": "truthy"
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Gross Advance Adjusted",
+   "fieldname": "total_taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "total_cess_amount",
+   "transform": null
+  }
+ ],
+ "nil": [
+  {
+   "label": "Description",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "Nil Rated Supplies",
+   "fieldname": "nil_rated_amount",
+   "transform": null
+  },
+  {
+   "label": "Exempted(other than nil rated/non GST supply)",
+   "fieldname": "exempted_amount",
+   "transform": null
+  },
+  {
+   "label": "Non-GST Supplies",
+   "fieldname": "non_gst_amount",
+   "transform": null
+  }
+ ],
+ "hsn": [
+  {
+   "label": "HSN",
+   "fieldname": "hsn_code",
+   "transform": null
+  },
+  {
+   "label": "Description",
+   "fieldname": "description",
+   "transform": null
+  },
+  {
+   "label": "UQC",
+   "fieldname": "uom",
+   "transform": null
+  },
+  {
+   "label": "Total Quantity",
+   "fieldname": "quantity",
+   "transform": null
+  },
+  {
+   "label": "Total Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "total_taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Integrated Tax Amount",
+   "fieldname": "total_igst_amount",
+   "transform": null
+  },
+  {
+   "label": "Central Tax Amount",
+   "fieldname": "total_cgst_amount",
+   "transform": null
+  },
+  {
+   "label": "State/UT Tax Amount",
+   "fieldname": "total_sgst_amount",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "total_cess_amount",
+   "transform": null
+  }
+ ],
+ "hsn_b2b": [
+  {
+   "label": "HSN",
+   "fieldname": "hsn_code",
+   "transform": null
+  },
+  {
+   "label": "Description",
+   "fieldname": "description",
+   "transform": null
+  },
+  {
+   "label": "UQC",
+   "fieldname": "uom",
+   "transform": null
+  },
+  {
+   "label": "Total Quantity",
+   "fieldname": "quantity",
+   "transform": null
+  },
+  {
+   "label": "Total Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "total_taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Integrated Tax Amount",
+   "fieldname": "total_igst_amount",
+   "transform": null
+  },
+  {
+   "label": "Central Tax Amount",
+   "fieldname": "total_cgst_amount",
+   "transform": null
+  },
+  {
+   "label": "State/UT Tax Amount",
+   "fieldname": "total_sgst_amount",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "total_cess_amount",
+   "transform": null
+  }
+ ],
+ "hsn_b2c": [
+  {
+   "label": "HSN",
+   "fieldname": "hsn_code",
+   "transform": null
+  },
+  {
+   "label": "Description",
+   "fieldname": "description",
+   "transform": null
+  },
+  {
+   "label": "UQC",
+   "fieldname": "uom",
+   "transform": null
+  },
+  {
+   "label": "Total Quantity",
+   "fieldname": "quantity",
+   "transform": null
+  },
+  {
+   "label": "Total Value",
+   "fieldname": "document_value",
+   "transform": null
+  },
+  {
+   "label": "Rate",
+   "fieldname": "tax_rate",
+   "transform": null
+  },
+  {
+   "label": "Taxable Value",
+   "fieldname": "total_taxable_value",
+   "transform": null
+  },
+  {
+   "label": "Integrated Tax Amount",
+   "fieldname": "total_igst_amount",
+   "transform": null
+  },
+  {
+   "label": "Central Tax Amount",
+   "fieldname": "total_cgst_amount",
+   "transform": null
+  },
+  {
+   "label": "State/UT Tax Amount",
+   "fieldname": "total_sgst_amount",
+   "transform": null
+  },
+  {
+   "label": "Cess Amount",
+   "fieldname": "total_cess_amount",
+   "transform": null
+  }
+ ],
+ "doc_issue": [
+  {
+   "label": "Nature of Document",
+   "fieldname": "document_type",
+   "transform": null
+  },
+  {
+   "label": "Sr. No. From",
+   "fieldname": "from_sr_no",
+   "transform": null
+  },
+  {
+   "label": "Sr. No. To",
+   "fieldname": "to_sr_no",
+   "transform": null
+  },
+  {
+   "label": "Total Number",
+   "fieldname": "total_count",
+   "transform": null
+  },
+  {
+   "label": "Cancelled",
+   "fieldname": "cancelled_count",
+   "transform": null
+  }
+ ]
+}

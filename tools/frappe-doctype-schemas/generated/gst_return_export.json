@@ -1,0 +1,106 @@
+{
+  "doctype": "GST Return Export",
+  "collection": "gst_return_export",
+  "source": "india_compliance/gst_india/doctype/gst_return_export/gst_return_export.json",
+  "single": true,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id"
+      ],
+      "properties": {
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "gst_return": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "GSTR-2A",
+            "GSTR-2B",
+            null
+          ],
+          "description": "GST Return"
+        },
+        "from_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "From Month"
+        },
+        "to_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "To Month"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1
+      },
+      "unique": true,
+      "name": "one_per_org"
+    }
+  ]
+}

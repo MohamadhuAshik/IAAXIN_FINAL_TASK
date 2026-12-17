@@ -1,0 +1,550 @@
+{
+  "doctype": "Bill of Entry",
+  "collection": "gst_bill_of_entry",
+  "source": "india_compliance/gst_india/doctype/bill_of_entry/bill_of_entry.json",
+  "single": false,
+  "submittable": true,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "naming_series",
+        "bill_of_entry_no",
+        "bill_of_entry_date",
+        "items",
+        "taxes",
+        "posting_date",
+        "customs_payable_account",
+        "customs_expense_account",
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "naming_series": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "BOE-.YYYY.-",
+            null
+          ],
+          "description": "Naming Series"
+        },
+        "bill_of_entry_no": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Bill of Entry No."
+        },
+        "bill_of_entry_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Bill of Entry Date"
+        },
+        "amended_from": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Amended From"
+        },
+        "port_code": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Port Code"
+        },
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "items": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "item_code",
+              "assessable_value"
+            ],
+            "properties": {
+              "item_code": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Item"
+              },
+              "item_name": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Item Name"
+              },
+              "assessable_value": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Assessable Value"
+              },
+              "customs_duty": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Customs and Additional Charges"
+              },
+              "taxable_value": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Taxable Value"
+              },
+              "item_tax_template": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Item Tax Template"
+              },
+              "pi_detail": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Purchase Invoice Item"
+              },
+              "cost_center": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cost Center"
+              },
+              "project": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Project"
+              },
+              "is_ineligible_for_itc": {
+                "bsonType": [
+                  "bool",
+                  "int",
+                  "null"
+                ],
+                "description": "Is Ineligible for Input Tax Credit"
+              },
+              "igst_rate": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "IGST Rate"
+              },
+              "cgst_rate": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CGST Rate"
+              },
+              "sgst_rate": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "SGST Rate"
+              },
+              "cess_rate": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CESS Rate"
+              },
+              "cess_non_advol_rate": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CESS Non Advol Rate"
+              },
+              "igst_amount": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "IGST Amount"
+              },
+              "cgst_amount": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CGST Amount"
+              },
+              "sgst_amount": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "SGST Amount"
+              },
+              "cess_amount": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CESS Amount"
+              },
+              "cess_non_advol_amount": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CESS Non Advol Amount"
+              },
+              "gst_treatment": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "GST Treatment"
+              },
+              "gst_hsn_code": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "HSN/SAC"
+              },
+              "uom": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "UOM (Purchase Invoice)"
+              },
+              "qty": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Qty (Purchase Invoice)"
+              },
+              "purchase_invoice": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Purchase Invoice"
+              }
+            }
+          },
+          "description": "items"
+        },
+        "taxes": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "charge_type",
+              "account_head"
+            ],
+            "properties": {
+              "charge_type": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "",
+                  "Actual",
+                  "On Net Total",
+                  "On Item Quantity",
+                  null
+                ],
+                "description": "Type"
+              },
+              "account_head": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Account Head"
+              },
+              "rate": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Rate"
+              },
+              "item_wise_tax_rates": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Item Wise Tax Rates"
+              },
+              "tax_amount": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Amount"
+              },
+              "base_total": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Total"
+              },
+              "gst_tax_type": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "GST Tax Type"
+              }
+            }
+          },
+          "description": "taxes"
+        },
+        "total_taxable_value": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total Taxable Value (Net Total)"
+        },
+        "total_customs_duty": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total Customs Duty"
+        },
+        "total_taxes": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total Taxes and Charges"
+        },
+        "cost_center": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Cost Center"
+        },
+        "posting_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Posting Date"
+        },
+        "total_amount_payable": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total Amount Payable"
+        },
+        "customs_payable_account": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Customs Duty Payable Account"
+        },
+        "customs_expense_account": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Customs Duty Expense Account"
+        },
+        "bill_of_lading_no": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Bill of Lading No."
+        },
+        "reconciliation_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Not Applicable",
+            "Reconciled",
+            "Unreconciled",
+            "Ignored",
+            null
+          ],
+          "description": "2A/2B Reconciliation Status"
+        },
+        "itc_claim_period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "ITC Claim Period"
+        },
+        "tax_category": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Tax Category"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "docstatus": {
+          "enum": [
+            0,
+            1,
+            2
+          ],
+          "description": "0 Draft, 1 Submitted, 2 Cancelled"
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    }
+  ]
+}

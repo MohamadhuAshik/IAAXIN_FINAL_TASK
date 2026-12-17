@@ -1,0 +1,187 @@
+{
+  "doctype": "e-Invoice Log",
+  "collection": "gst_e_invoice_log",
+  "source": "india_compliance/gst_india/doctype/e_invoice_log/e_invoice_log.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "irn": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Invoice Reference Number (IRN)"
+        },
+        "signed_invoice": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Signed Invoice"
+        },
+        "invoice_data": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Invoice Data"
+        },
+        "signed_qr_code": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Signed QR Code"
+        },
+        "is_cancelled": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Cancelled"
+        },
+        "cancel_reason_code": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Cancel Reason Code"
+        },
+        "cancel_remark": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Cancel Remark"
+        },
+        "cancelled_on": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Cancelled On"
+        },
+        "acknowledgement_number": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Acknowledgement Number"
+        },
+        "acknowledged_on": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Acknowledged On"
+        },
+        "is_generated_in_sandbox_mode": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Generated in Sandbox Mode"
+        },
+        "reference_doctype": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Reference Document Type"
+        },
+        "reference_name": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Reference Document Name"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "irn": 1
+      },
+      "unique": true,
+      "name": "irn_unique",
+      "partialFilterExpression": {
+        "irn": {
+          "$type": "string"
+        }
+      }
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "reference_doctype": 1
+      },
+      "name": "reference_doctype_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "reference_name": 1
+      },
+      "name": "reference_name_idx"
+    }
+  ]
+}

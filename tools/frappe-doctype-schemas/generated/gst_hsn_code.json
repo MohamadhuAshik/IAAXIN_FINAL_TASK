@@ -1,0 +1,88 @@
+{
+  "doctype": "GST HSN Code",
+  "collection": "gst_hsn_code",
+  "source": "india_compliance/gst_india/doctype/gst_hsn_code/gst_hsn_code.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": false,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "hsn_code",
+        "name"
+      ],
+      "properties": {
+        "hsn_code": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "HSN Code"
+        },
+        "description": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Description"
+        },
+        "taxes": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object"
+          },
+          "description": "Taxes"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "hsn_code": 1
+      },
+      "unique": true,
+      "name": "hsn_code_unique"
+    }
+  ]
+}

@@ -1,0 +1,151 @@
+{
+  "doctype": "GSTIN",
+  "collection": "gst_gstin",
+  "source": "india_compliance/gst_india/doctype/gstin/gstin.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": false,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "gstin",
+        "name"
+      ],
+      "properties": {
+        "gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GSTIN"
+        },
+        "legal_name": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Legal Name"
+        },
+        "trade_name": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Trade Name"
+        },
+        "status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GSTIN Status"
+        },
+        "registration_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Registration Date"
+        },
+        "cancelled_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Cancelled Date"
+        },
+        "last_updated_on": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Last Updated On"
+        },
+        "is_blocked": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Blocked"
+        },
+        "transporter_id_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Transporter ID Status"
+        },
+        "gstr_1_filed_upto": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "GSTR-1 Filed Upto"
+        },
+        "last_pan_used_for_gstr": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Last PAN Used for GSTR"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "gstin": 1
+      },
+      "unique": true,
+      "name": "gstin_unique"
+    },
+    {
+      "key": {
+        "status": 1
+      },
+      "name": "status_idx"
+    }
+  ]
+}

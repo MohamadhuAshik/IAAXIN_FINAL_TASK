@@ -1,0 +1,704 @@
+{
+  "doctype": "GST Inward Supply",
+  "collection": "gst_inward_supply",
+  "source": "india_compliance/gst_india/doctype/gst_inward_supply/gst_inward_supply.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "supplier_name": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier Name"
+        },
+        "supplier_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier GSTIN"
+        },
+        "doc_type": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Invoice",
+            "Credit Note",
+            "Debit Note",
+            "ISD Invoice",
+            "ISD Credit Note",
+            "Bill of Entry",
+            null
+          ],
+          "description": "Document Type"
+        },
+        "place_of_supply": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Place of Supply"
+        },
+        "supply_type": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Regular",
+            "SEZ Without Payment of Tax",
+            "SEZ With Payment of Tax",
+            "Deemed Export",
+            "Intra-State Supplies Attracting IGST",
+            null
+          ],
+          "description": "Supply Type"
+        },
+        "classification": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "B2B",
+            "B2BA",
+            "CDNR",
+            "CDNRA",
+            "ISD",
+            "ISDA",
+            "IMPG",
+            "IMPGSEZ",
+            "ECOM",
+            "ECOMA",
+            "TDS",
+            "TCS",
+            null
+          ],
+          "description": "Classification"
+        },
+        "items": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "properties": {
+              "item_number": {
+                "bsonType": [
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Item Number"
+              },
+              "taxable_value": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Taxable Value"
+              },
+              "rate": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Tax Rate"
+              },
+              "igst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "IGST Amount"
+              },
+              "cgst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CGST Amount"
+              },
+              "sgst": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "SGST Amount"
+              },
+              "cess": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "CESS Amount"
+              }
+            }
+          },
+          "description": "Items"
+        },
+        "document_value": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Document Value"
+        },
+        "diffprcnt": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Applicable % of tax rate"
+        },
+        "port_code": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Port Code"
+        },
+        "irn_source": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "IRN Source"
+        },
+        "irn_number": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "IRN Number"
+        },
+        "irn_gen_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "IRN Generation Date"
+        },
+        "itc_availability": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Yes",
+            "No",
+            "Temporary",
+            null
+          ],
+          "description": "ITC Availability"
+        },
+        "reason_itc_unavailability": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Reason for ITC Unavailability"
+        },
+        "other_return_period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Amendment/Original Period"
+        },
+        "is_amended": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Amended"
+        },
+        "amendment_type": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Amendment Type"
+        },
+        "original_doc_type": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Credit Note",
+            "Debit Note",
+            "ISD Invoice",
+            "ISD Credit Note",
+            null
+          ],
+          "description": "Original Document Type"
+        },
+        "action": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "No Action",
+            "Accept",
+            "Ignore",
+            "Pending",
+            null
+          ],
+          "description": "Action"
+        },
+        "link_doctype": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Link Document Type"
+        },
+        "match_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Exact Match",
+            "Suggested Match",
+            "Mismatch",
+            "Manual Match",
+            "Unlinked",
+            "Amended",
+            null
+          ],
+          "description": "Match Status"
+        },
+        "link_name": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Link Name"
+        },
+        "sup_return_period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Return Period"
+        },
+        "gstr_1_filled": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "GSTR 1 Filled"
+        },
+        "gstr_3b_filled": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "GSTR 3B Filled"
+        },
+        "gstr_1_filing_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "GSTR 1 Filing Date"
+        },
+        "registration_cancel_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Registration Cancel Date"
+        },
+        "return_period_2b": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "2B Return Period"
+        },
+        "gen_date_2b": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "2B Generation Date"
+        },
+        "is_reverse_charge": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Reverse Charge"
+        },
+        "bill_no": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Document Number"
+        },
+        "bill_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Document Date"
+        },
+        "original_bill_no": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Original Document Number"
+        },
+        "original_bill_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Original Document Date"
+        },
+        "igst": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total IGST"
+        },
+        "cgst": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total CGST"
+        },
+        "sgst": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total SGST"
+        },
+        "cess": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Total CESS"
+        },
+        "taxable_value": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Taxable Value"
+        },
+        "ims_action": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "IMS Action"
+        },
+        "previous_ims_action": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Previous IMS Action"
+        },
+        "is_pending_action_allowed": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Pending Action Allowed"
+        },
+        "is_supplier_return_filed": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Supplier Return Filed"
+        },
+        "is_downloaded_from_ims": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Downloaded from IMS"
+        },
+        "supplier_return_form": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Supplier Return Form"
+        },
+        "is_downloaded_from_2b": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Downloaded from 2B"
+        },
+        "is_downloaded_from_2a": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Downloaded from 2A"
+        },
+        "previous_action": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "No Action",
+            "Accept",
+            "Ignore",
+            "Pending",
+            null
+          ],
+          "description": "Previous Action"
+        },
+        "itc_reduction_required": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "ITC Reduction Required"
+        },
+        "is_itc_reduction_blocked": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "ITC Reduction Blocked"
+        },
+        "declared_igst": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Declared IGST"
+        },
+        "declared_cgst": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Declared CGST"
+        },
+        "declared_sgst": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Declared SGST"
+        },
+        "declared_cess": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Declared CESS"
+        },
+        "remarks": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Remarks"
+        },
+        "is_remarks_blocked": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Remarks Blocked"
+        },
+        "is_declaration_pending_upload": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Declaration Pending Upload"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "classification": 1
+      },
+      "name": "classification_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "action": 1
+      },
+      "name": "action_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "match_status": 1
+      },
+      "name": "match_status_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "link_name": 1
+      },
+      "name": "link_name_idx"
+    }
+  ]
+}

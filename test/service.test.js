@@ -1,0 +1,219 @@
+/**
+ * HTTP API end to end: Express router + MemoryRepository + portal client against the fake NIC.
+ * Covers: ingest -> tax -> store, idempotent resend, e-Invoice generate/duplicate/cancel,
+ * e-Waybill generate, GSTR-1 build from stored docs, error mapping (422/502/503), tenancy.
+ */
+import { makeRepo } from './helpers/repo.js';
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import express from 'express';
+import { createGstRouter } from '../src/service/app.js';
+import { MemoryRepository } from '../src/service/repository.js';
+import { EInvoiceApi, EWaybillApi, PROVIDER_TEMPLATE } from '../src/portal/client.js';
+import { MemorySessionStore } from '../src/portal/sessionStore.js';
+import { startMockNic } from './helpers/mockNic.js';
+
+let nic; let server; let base; let portalForTest; const repo = makeRepo();
+const tn = { city: 'Chennai', state: 'Tamil Nadu', gst_state_number: '33', country: 'India' };
+const company = { id: 'co', address_title: 'Iaaxin Tech Labs', address_line1: '12 Anna Salai', pincode: '600002', ...tn, gstin: '33AAACI1195H1ZT' };
+const custKA = { id: 'cust-ka', address_title: 'Acme Karnataka', address_line1: '1 MG Road', city: 'Bengaluru', pincode: '560001', state: 'Karnataka', gst_state_number: '29', country: 'India', gstin: '29AAFCA7488L1ZW' };
+const custTN = { id: 'cust-tn', address_title: 'Local Buyer', address_line1: '5 Main Road', pincode: '639001', city: 'Karur', ...tn, gstin: null };
+const line = { item_code: 'NDE-MAIL', item_name: 'NDE Mail Business', gst_hsn_code: '998315', qty: 10, rate: 1000, gst_treatment: 'Taxable', gst_rate: 18 };
+const goods = { item_code: 'ROUTER', item_name: 'Edge Router', gst_hsn_code: '85176290', qty: 4, rate: 25000, gst_treatment: 'Taxable', gst_rate: 18 };
+const inv = (over) => ({ doc_type: 'sales_invoice', name: 'NDE/26-27/0001', posting_date: '2026-11-20', company_name: 'Iaaxin Tech Labs', company_gstin: '33AAACI1195H1ZT', company_address: company, party_name: 'Acme Karnataka', gst_category: 'Registered Regular', billing_address: custKA, items: [line], ...over });
+
+before(async () => {
+  await repo.ready;
+  nic = await startMockNic();
+  const provider = { ...PROVIDER_TEMPLATE, baseUrl: nic.url };
+  const sessions = new MemorySessionStore();
+  const portalFor = async () => {
+    const cfg = { provider, credentials: { gstin: '33AAACI1195H1ZT', username: 'nde', password: 'secret' }, nicPublicKey: nic.publicKeyPem, sessionStore: sessions, onLog: (l) => repo.logApi(l) };
+    return { einvoice: new EInvoiceApi(cfg), ewaybill: new EWaybillApi(cfg) };
+  };
+  portalForTest = portalFor;
+  const app = express();
+  app.use((req, _res, next) => { req.orgId = req.headers['x-org'] || undefined; next(); });
+  app.use('/gst/v1', createGstRouter({ repo, portalFor, now: () => new Date('2026-11-25T06:00:00Z') }));
+  server = app.listen(0); base = `http://127.0.0.1:${server.address().port}/gst/v1`;
+});
+after(async () => { server.close(); await nic.close(); });
+
+const call = async (method, path, body, org = 'org-1') => {
+  const res = await fetch(base + path, { method, headers: { 'content-type': 'application/json', 'x-org': org }, body: body ? JSON.stringify(body) : undefined });
+  return { status: res.status, body: await res.json() };
+};
+
+test('settings: secrets rejected; e-Invoice switched on', async () => {
+  assert.equal((await call('PUT', '/settings', { gsp_password: 'x' })).status, 422);
+  const s = await call('PUT', '/settings', { enable_e_invoice: true, e_invoice_applicable_from: '2026-04-01' });
+  assert.equal(s.body.enable_e_invoice, true);
+  assert.equal(s.body.e_waybill_threshold, 50000);
+});
+
+test('ingest: inter-state invoice gets IGST, is stored, resend is idempotent', async () => {
+  const r = await call('POST', '/documents', inv());
+  assert.equal(r.status, 201);
+  assert.equal(r.body.place_of_supply, '29-Karnataka');
+  assert.equal(r.body.taxes.igst, 1800);
+  assert.equal(r.body.base_rounded_total, 11800);
+  await call('POST', '/documents', inv());
+  assert.equal((await repo.listDocuments({ orgId: 'org-1' })).length, 1);
+});
+
+test('ingest: schema and GSTIN errors are 422 with codes', async () => {
+  const bad = await call('POST', '/documents', { ...inv(), items: [] });
+  assert.equal(bad.status, 422); assert.equal(bad.body.code, 'SCHEMA_INVALID');
+  const g = await call('POST', '/documents', inv({ company_gstin: '33AAACI1195H1ZU' }));
+  assert.equal(g.status, 422); assert.equal(g.body.code, 'GSTIN_CHECK_DIGIT');
+});
+
+test('tenancy: another org cannot see the document; missing tenant rejected', async () => {
+  assert.equal((await call('GET', `/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0001')}`, null, 'org-2')).status, 422);
+  assert.equal((await call('GET', '/settings', null, '')).status, 422);
+});
+
+test('e-Invoice: generate, duplicate returns same IRN, cancel', async () => {
+  const path = `/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0001')}`;
+  const g = await call('POST', `${path}/e-invoice`);
+  assert.equal(g.status, 200); assert.match(g.body.irn, /^[0-9a-f]{64}$/);
+  const doc = await call('GET', path);
+  assert.equal(doc.body.irn, g.body.irn);
+  // resend same invoice to portal (e.g. retry after timeout) -> duplicate handled
+  await repo.updateDocument('org-1', doc.body, { irn: null });
+  const dup = await call('POST', `${path}/e-invoice`);
+  assert.equal(dup.body.duplicate, true); assert.equal(dup.body.irn, g.body.irn);
+  const c = await call('POST', `${path}/e-invoice/cancel`, { reason: 'Data Entry Mistake' });
+  assert.equal(c.body.cancelled, true);
+  assert.equal((await call('GET', path)).body.irn, '');
+});
+
+test('e-Waybill: generate for goods invoice', async () => {
+  await call('POST', '/documents', inv({ name: 'NDE/26-27/0002', items: [goods], transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 0 } }));
+  const r = await call('POST', `/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0002')}/e-waybill`);
+  assert.equal(r.status, 200); assert.equal(r.body.ewaybill, '391009149369'); assert.equal(r.body.distance, 37);
+});
+
+test('portal down -> 503 retryable', async () => {
+  const app = express();
+  app.use((req, _res, next) => { req.orgId = 'org-1'; next(); });
+  const { publicKey } = (await import('node:crypto')).generateKeyPairSync('rsa', { modulusLength: 2048 });
+  app.use('/', createGstRouter({ repo, now: () => new Date('2026-11-25'), portalFor: async () => ({ einvoice: new EInvoiceApi({ provider: { ...PROVIDER_TEMPLATE, baseUrl: 'http://127.0.0.1:9' }, credentials: { gstin: 'x', username: 'u', password: 'p' }, nicPublicKey: publicKey.export({ type: 'spki', format: 'pem' }), timeoutMs: 1500 }) }) }));
+  const s = app.listen(0);
+  const res = await fetch(`http://127.0.0.1:${s.address().port}/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0002')}/e-invoice`, { method: 'POST' });
+  s.close();
+  assert.equal(res.status, 503); assert.equal((await res.json()).retryable, true);
+});
+
+test('GSTR-1: built from stored documents (B2B + B2CS + HSN)', async () => {
+  await call('POST', '/documents', inv({ name: 'NDE/26-27/0003', party_name: 'Local Buyer', gst_category: 'Unregistered', billing_address: custTN, items: [{ ...line, qty: 1, rate: 500 }] }));
+  const r = await call('GET', '/returns/gstr1?gstin=33AAACI1195H1ZT&period=112026&format=json');
+  assert.equal(r.status, 200);
+  const j = r.body;
+  assert.equal(j.gstin, '33AAACI1195H1ZT'); assert.equal(j.fp, '112026');
+  assert.equal(j.b2b[0].ctin, '29AAFCA7488L1ZW');
+  assert.deepEqual(j.b2b[0].inv.map((i) => i.inum).sort(), ['NDE/26-27/0001', 'NDE/26-27/0002']);
+  assert.equal(j.b2cs[0].sply_ty, 'INTRA'); assert.equal(j.b2cs[0].txval, 500); assert.equal(j.b2cs[0].camt, 45);
+  const hsnTotal = [...(j.hsn.hsn_b2b || []), ...(j.hsn.hsn_b2c || [])].reduce((a, h) => a + h.txval, 0);
+  assert.equal(hsnTotal, 10000 + 100000 + 500);
+});
+
+test('GSTR-1 table 13 from stored documents, advances via POST', async () => {
+  await call('POST', '/documents', inv({ name: 'NDE/26-27/0004', docstatus: 2 }));
+  const r = await call('POST', '/returns/gstr1?gstin=33AAACI1195H1ZT&period=112026&format=json', {
+    advances_received: [{ name: 'ADV-1', posting_date: '2026-11-10', party: 'Acme', place_of_supply: '29-Karnataka', taxable_value: 1000, tax_amount: 180, cess_amount: 0, company_gstin: '33AAACI1195H1ZT' }],
+  });
+  const docs = r.body.doc_issue.doc_det[0];
+  assert.equal(docs.doc_num, 1);
+  assert.deepEqual(docs.docs[0], { num: 1, from: 'NDE/26-27/0001', to: 'NDE/26-27/0004', totnum: 4, cancel: 1, net_issue: 3 });
+  assert.equal(r.body.at[0].pos, '29'); assert.equal(r.body.at[0].sply_ty, 'INTER'); assert.equal(r.body.at[0].itms[0].iamt, 180);
+});
+
+test('GSTR-2B import through the API, then listed as inward supplies', async () => {
+  const { createRequire } = await import('node:module');
+  const b = structuredClone(createRequire(import.meta.url)('./upstream-test_gstr_2b_v4_0.json'));
+  b.data.gstin = '01AABCE2207R1ZV'; // upstream fixture GSTIN fails the check digit; the API validates it
+  const r = await call('POST', '/returns/gstr2b/import', b, 'org-9');
+  assert.equal(r.status, 200); assert.ok(r.body.created > 5);
+  const list = await call('GET', `/inward-supplies?gstin=${b.data.gstin}&classification=B2B`, null, 'org-9');
+  assert.equal(list.body[0].supplier_gstin, '01AABCE2207R1Z5');
+  assert.equal((await call('GET', `/inward-supplies?gstin=${b.data.gstin}`, null, 'org-1')).body.length, 0, 'tenant isolation');
+});
+
+test('e-Waybill actions over the API: vehicle, transporter, extend, cancel', async () => {
+  const path = `/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0002')}/e-waybill`;
+  const v = await call('POST', `${path}/vehicle`, { place_of_change: 'Karur', state: 'Tamil Nadu', reason: 'Due to Break Down', remark: 'Breakdown', valid_upto: '2026-11-26T18:29:00Z' });
+  assert.equal(v.status, 200); assert.equal(nic.state.lastEwbAction.action, 'VEHEWB');
+  assert.deepEqual([nic.state.lastEwbAction.data.fromState, nic.state.lastEwbAction.data.reasonCode, nic.state.lastEwbAction.data.vehicleNo], [33, 1, 'TN47AB1234']);
+  const t = await call('POST', `${path}/transporter`, { gst_transporter_id: '05AAACG2140A1ZL', valid_upto: '2026-11-26T18:29:00Z' });
+  assert.equal(t.status, 200); assert.equal(nic.state.lastEwbAction.data.transporterId, '05AAACG2140A1ZL');
+  const e = await call('POST', `${path}/extend`, { current_place: 'Karur', current_state: 'Tamil Nadu', current_pincode: '639001', remaining_distance: 10, consignment_status: 'In Movement', reason: 'Natural Calamity', valid_upto: '2026-11-25T10:00:00Z' });
+  assert.equal(e.status, 200); assert.equal(nic.state.lastEwbAction.action, 'EXTENDVALIDITY'); assert.equal(nic.state.lastEwbAction.data.extnRsnCode, 1);
+  const tooEarly = await call('POST', `${path}/extend`, { remaining_distance: 10, consignment_status: 'In Movement', valid_upto: '2026-11-27T10:00:00Z' });
+  assert.equal(tooEarly.status, 422); assert.equal(tooEarly.body.code, 'EWB_EXTEND_WINDOW');
+  const expired = await call('POST', `${path}/vehicle`, { state: 'Tamil Nadu', reason: 'Others', valid_upto: '2026-11-24T00:00:00Z' });
+  assert.equal(expired.body.code, 'EWB_EXPIRED');
+  const c = await call('POST', `${path}/cancel`, { reason: 'Data Entry Mistake', remark: 'wrong qty' });
+  assert.equal(c.status, 200); assert.equal(nic.state.lastEwbAction.data.cancelRsnCode, '3');
+  assert.equal((await call('GET', `/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0002')}`)).body.ewaybill, '');
+  assert.equal((await call('POST', `${path}/cancel`, { reason: 'Duplicate' })).body.code, 'EWB_NOT_FOUND');
+});
+
+test('e-Waybill against an IRN goes through the e-Invoice API', async () => {
+  await call('POST', '/documents', inv({ name: 'NDE/26-27/0005', items: [goods], transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 120 } }));
+  const path = `/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0005')}`;
+  assert.equal((await call('POST', `${path}/e-invoice`)).status, 200);
+  const r = await call('POST', `${path}/e-waybill`);
+  assert.equal(r.status, 200); assert.equal(r.body.ewaybill, '391009149370');
+  assert.match(nic.state.lastEwbByIrn.Irn, /^[0-9a-f]{64}$/);
+  // the IRP's pin-to-pin distance (37 km) replaced ours when the IRN was generated, as upstream does
+  assert.deepEqual([nic.state.lastEwbByIrn.Distance, nic.state.lastEwbByIrn.VehNo], [37, 'TN47AB1234']);
+});
+
+test('GSTIN lookup: validation, portal lookup, cache, portal rejection', async () => {
+  assert.equal((await call('GET', '/gstin/29AAFCA7488L1Z0')).body.code, 'GSTIN_CHECK_DIGIT');
+  const r = await call('GET', '/gstin/29AAFCA7488L1ZW');
+  assert.equal(r.status, 200); assert.equal(r.body.legal_name, 'ACME KARNATAKA PRIVATE LIMITED'); assert.equal(r.body.source, 'portal');
+  const logins = nic.state.logins.einv;
+  const cached = await call('GET', '/gstin/29AAFCA7488L1ZW');
+  assert.equal(cached.body.legal_name, 'ACME KARNATAKA PRIVATE LIMITED');
+  assert.equal(nic.state.logins.einv, logins);
+  assert.deepEqual([r.body.status, r.body.is_blocked, r.body.address.city, r.body.address.gst_state_number], ['Active', false, 'Bengaluru', '29']);
+  const unknown = await call('GET', '/gstin/27AAPFU0939F1ZV');
+  assert.equal(unknown.status, 422); assert.equal(unknown.body.code, 'GSTIN_NOT_FOUND');
+  assert.equal(await repo.getGstin('27AAPFU0939F1ZV'), null, 'a rejected lookup is not cached');
+});
+
+test('portal says no -> 502 with portal codes; inactive GSTIN is reported, not rejected', async () => {
+  await call('POST', '/documents', inv({ name: 'BAD-IRN' }));
+  const r = await call('POST', '/documents/sales_invoice/BAD-IRN/e-invoice');
+  assert.equal(r.status, 502); assert.equal(r.body.code, 'PORTAL_ERROR'); assert.deepEqual(r.body.portal_codes, ['2172']);
+  const g = await call('GET', '/gstin/24AANFA2641L1ZF');
+  assert.equal(g.status, 200); assert.equal(g.body.status, 'Inactive');
+});
+
+test('portal down: e-Invoice marked Auto-Retry, retried by the job once the portal is back', async () => {
+  const { retryPendingGenerations } = await import('../src/service/generation.js');
+  await call('POST', '/documents', inv({ name: 'RETRY-1' }));
+  nic.state.down = true;
+  const r = await call('POST', '/documents/sales_invoice/RETRY-1/e-invoice');
+  assert.equal(r.status, 503); assert.equal(r.body.auto_retry, true); assert.match(r.body.message, /retried every 5 minutes/);
+  assert.equal((await repo.getDocument('org-1', 'sales_invoice', 'RETRY-1')).einvoice_status, 'Auto-Retry');
+  assert.equal((await repo.getSettings('org-1')).is_retry_einv_ewb_generation_pending, true);
+  // still down: stays queued, pending flag re-armed
+  const still = await retryPendingGenerations({ repo, orgIds: ['org-1'], portalFor: portalForTest });
+  assert.equal(still.find((x) => x.name === 'RETRY-1').status, 'Auto-Retry');
+  nic.state.down = false;
+  const done = await retryPendingGenerations({ repo, orgIds: ['org-1'], portalFor: portalForTest });
+  assert.equal(done.find((x) => x.name === 'RETRY-1').status, 'Generated');
+  const d = await repo.getDocument('org-1', 'sales_invoice', 'RETRY-1');
+  assert.equal(d.einvoice_status, 'Generated'); assert.match(d.irn, /^[0-9a-f]{64}$/);
+  assert.deepEqual(await retryPendingGenerations({ repo, orgIds: ['org-1'], portalFor: portalForTest }), [], 'nothing pending any more');
+});
+
+test('e-Waybill already generated on the portal (604) is an error, not an "undefined" number', async () => {
+  await call('POST', '/documents', inv({ name: 'DUP', items: [goods], transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 0 } }));
+  const r = await call('POST', '/documents/sales_invoice/DUP/e-waybill');
+  assert.equal(r.status, 502); assert.deepEqual(r.body.portal_codes, ['604']);
+  assert.equal((await repo.getDocument('org-1', 'sales_invoice', 'DUP')).ewaybill, undefined);
+});

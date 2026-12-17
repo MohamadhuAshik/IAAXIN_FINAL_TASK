@@ -1,0 +1,64 @@
+/**
+ * MongoDB collections GST core writes, with validators that match what the code stores.
+ * (The earlier schemas/ folder was generated from upstream's Frappe doctypes and required fields
+ * this service never writes, e.g. `name` on inward supplies; it has been retired to tools/.)
+ *
+ * Validators are deliberately narrow: they pin the keys every query relies on (tenant, identity,
+ * period) and their types, and leave the rest of the document open (validationLevel "moderate").
+ */
+import { MongoRepository } from './repository.js';
+
+const str = { bsonType: 'string' };
+const strOrNull = { bsonType: ['string', 'null'] };
+const tenant = { bsonType: ['string', 'objectId'] };
+const date = { bsonType: 'date' };
+const ISO_DATE = '^\\d{4}-\\d{2}-\\d{2}$';
+const DOC_TYPES = ['sales_invoice', 'purchase_invoice', 'delivery_note', 'purchase_receipt', 'bill_of_entry', 'isd_recipient_invoice', 'itc_journal'];
+
+export const COLLECTIONS = {
+  gst_transactions: {
+    required: ['org_id', 'doc_type', 'name', 'posting_date', 'fiscal_year', 'company_gstin'],
+    properties: {
+      org_id: tenant, doc_type: { enum: DOC_TYPES }, name: str, posting_date: { bsonType: 'string', pattern: ISO_DATE },
+      fiscal_year: { bsonType: 'string', pattern: '^\\d{4}-\\d{2}$' }, company_gstin: { bsonType: 'string', minLength: 15, maxLength: 15 },
+      docstatus: { enum: [0, 1, 2] }, irn: strOrNull, ewaybill: strOrNull, items: { bsonType: 'array' },
+      itc_claim_period: strOrNull, reconciliation_status: strOrNull,
+    },
+  },
+  gst_inward_supply: {
+    required: ['org_id', 'company_gstin', 'classification'],
+    properties: {
+      org_id: tenant, company_gstin: str, classification: str, supplier_gstin: strOrNull, bill_no: strOrNull, bill_date: strOrNull,
+      doc_type: strOrNull, match_status: strOrNull, link_doctype: strOrNull, link_name: strOrNull, return_period_2b: strOrNull,
+    },
+  },
+  gst_settings: { required: ['org_id'], properties: { org_id: tenant } },
+  gst_e_invoice_log: { required: ['org_id', 'irn'], properties: { org_id: tenant, irn: str } },
+  gst_e_waybill_log: { required: ['org_id', 'e_waybill_number'], properties: { org_id: tenant, e_waybill_number: str } },
+  gst_return_log: {
+    required: ['org_id', 'return_type', 'gstin', 'period'],
+    // period is MMYYYY for returns; IMS upload logs use the portal's transaction id
+    properties: { org_id: tenant, return_type: str, gstin: str, period: str },
+  },
+  gst_api_log: { required: ['created_at'], properties: { created_at: date } },
+  gst_gstin: { required: ['gstin'], properties: { gstin: { bsonType: 'string', minLength: 15, maxLength: 15 } } },
+  gst_hsn_code: { required: ['hsn_code'], properties: { hsn_code: str, description: strOrNull } },
+};
+
+export const validatorFor = (name) => ({ $jsonSchema: { bsonType: 'object', ...COLLECTIONS[name] } });
+
+/**
+ * Create or update every collection (validator via collMod) and its indexes. Idempotent.
+ * @param {import('mongodb').Db} db
+ */
+export async function ensureCollections(db, { log = () => {} } = {}) {
+  const existing = new Set((await db.listCollections({}, { nameOnly: true }).toArray()).map((c) => c.name));
+  for (const name of Object.keys(COLLECTIONS)) {
+    const opts = { validator: validatorFor(name), validationLevel: 'moderate', validationAction: 'error' };
+    if (existing.has(name)) await db.command({ collMod: name, ...opts });
+    else await db.createCollection(name, opts);
+    log(`${existing.has(name) ? 'updated' : 'created'} ${name}`);
+  }
+  await new MongoRepository(db).ensureIndexes();
+  await db.collection('gst_hsn_code').createIndexes([{ key: { hsn_code: 1 }, unique: true, name: 'hsn_unique' }, { key: { hsn_len: 1, hsn_code: 1 }, name: 'by_len' }]);
+}

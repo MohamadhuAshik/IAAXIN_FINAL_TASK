@@ -1,0 +1,185 @@
+[
+  {
+    "doctype": "Bill of Entry",
+    "collection": "gst_bill_of_entry",
+    "single": false,
+    "submittable": true,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": [
+      "Bill of Entry Item",
+      "India Compliance Taxes and Charges"
+    ]
+  },
+  {
+    "doctype": "e-Invoice Log",
+    "collection": "gst_e_invoice_log",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "e-Waybill Log",
+    "collection": "gst_e_waybill_log",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "GSTIN",
+    "collection": "gst_gstin",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": false,
+    "embeds": []
+  },
+  {
+    "doctype": "GST HSN Code",
+    "collection": "gst_hsn_code",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": false,
+    "embeds": [
+      "Item Tax"
+    ]
+  },
+  {
+    "doctype": "GST Invoice Management System",
+    "collection": "gst_invoice_management_system",
+    "single": true,
+    "submittable": false,
+    "uiToolOnly": true,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "GST Inward Supply",
+    "collection": "gst_inward_supply",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": [
+      "GST Inward Supply Item"
+    ]
+  },
+  {
+    "doctype": "ISD Distribution Invoice",
+    "collection": "gst_isd_distribution_invoice",
+    "single": false,
+    "submittable": true,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": [
+      "ISD Tax Item",
+      "ISD Source Item"
+    ]
+  },
+  {
+    "doctype": "ISD Recipient Invoice",
+    "collection": "gst_isd_recipient_invoice",
+    "single": false,
+    "submittable": true,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": [
+      "ISD Source Item",
+      "ISD Tax Item"
+    ]
+  },
+  {
+    "doctype": "PAN",
+    "collection": "gst_pan",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "Purchase Reconciliation Tool",
+    "collection": "gst_purchase_reconciliation_tool",
+    "single": true,
+    "submittable": false,
+    "uiToolOnly": true,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "GST Return Export",
+    "collection": "gst_return_export",
+    "single": true,
+    "submittable": false,
+    "uiToolOnly": true,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "GST Return Log",
+    "collection": "gst_return_log",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": [
+      "GSTR Action"
+    ]
+  },
+  {
+    "doctype": "GST Settings",
+    "collection": "gst_settings",
+    "single": true,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": [
+      "GST Account",
+      "GST Credential",
+      "e-Invoice Applicable Company",
+      "GST UOM Map",
+      "State-wise e-Waybill Threshold"
+    ]
+  },
+  {
+    "doctype": "Turnover Record",
+    "collection": "gst_turnover_record",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "GSTR-1",
+    "collection": "gstr_1",
+    "single": true,
+    "submittable": false,
+    "uiToolOnly": true,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "GSTR 3B Report",
+    "collection": "gstr_3b_report",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": []
+  },
+  {
+    "doctype": "GSTR Import Log",
+    "collection": "gstr_import_log",
+    "single": false,
+    "submittable": false,
+    "uiToolOnly": false,
+    "tenantScoped": true,
+    "embeds": []
+  }
+]

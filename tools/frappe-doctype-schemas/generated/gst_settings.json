@@ -1,0 +1,826 @@
+{
+  "doctype": "GST Settings",
+  "collection": "gst_settings",
+  "source": "india_compliance/gst_india/doctype/gst_settings/gst_settings.json",
+  "single": true,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id"
+      ],
+      "properties": {
+        "gst_accounts": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "company",
+              "cgst_account",
+              "sgst_account",
+              "igst_account",
+              "account_type"
+            ],
+            "properties": {
+              "company": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Company"
+              },
+              "cgst_account": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "CGST Account"
+              },
+              "sgst_account": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "SGST / UTGST Account"
+              },
+              "igst_account": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "IGST Account"
+              },
+              "cess_account": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cess Account"
+              },
+              "cess_non_advol_account": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Cess Non Advol Account"
+              },
+              "account_type": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "",
+                  "Input",
+                  "Output",
+                  "Purchase Reverse Charge",
+                  "Sales Reverse Charge",
+                  "Output Refund",
+                  null
+                ],
+                "description": "Account Type"
+              }
+            }
+          },
+          "description": "Accounts"
+        },
+        "round_off_gst_values": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Round Off GST Values"
+        },
+        "hsn_wise_tax_breakup": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "View Tax Breakup Table Based On HSN Code"
+        },
+        "api_secret_vault_ref": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Vault reference; secret not stored in MongoDB"
+        },
+        "validate_hsn_code": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Validate HSN/SAC Code in Sales Items and Transactions"
+        },
+        "min_hsn_digits": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "4",
+            "6",
+            "8",
+            null
+          ],
+          "description": "Minimum HSN/SAC Code Digits"
+        },
+        "credentials": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "company",
+              "service",
+              "gstin",
+              "username"
+            ],
+            "properties": {
+              "company": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Company"
+              },
+              "service": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "",
+                  "e-Waybill / e-Invoice",
+                  "Returns",
+                  null
+                ],
+                "description": "Service"
+              },
+              "gstin": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "GSTIN"
+              },
+              "username": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Username"
+              },
+              "password_vault_ref": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Vault reference; secret not stored in MongoDB"
+              },
+              "session_key": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Session Key"
+              },
+              "auth_token": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Auth Token"
+              },
+              "app_key": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "App Key"
+              },
+              "session_expiry": {
+                "bsonType": [
+                  "date",
+                  "null"
+                ],
+                "description": "Session Expiry Date"
+              },
+              "session_ip": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Session IP"
+              }
+            },
+            "description": "password: Password -> password_vault_ref"
+          },
+          "description": "Credentials"
+        },
+        "enable_e_waybill": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable e-Waybill Features"
+        },
+        "attach_e_waybill_print": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Attach e-Waybill Print After Generation"
+        },
+        "enable_api": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable API Features"
+        },
+        "e_invoice_applicable_from": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "e-Invoice Applicable From"
+        },
+        "e_waybill_threshold": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Default Threshold Value for e-Waybill Generation"
+        },
+        "auto_generate_e_waybill": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Automatically Generate e-Waybill on Invoice Submission"
+        },
+        "fetch_e_waybill_data": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Fetch e-Waybill Data After Generation"
+        },
+        "auto_generate_e_invoice": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Automatically Generate e-Invoice on Invoice Submission"
+        },
+        "enable_e_invoice": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable e-Invoicing"
+        },
+        "enable_reverse_charge_in_sales": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable Reverse Charge in Sales Transactions"
+        },
+        "enable_e_waybill_from_dn": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable e-Waybill Generation from Delivery Note"
+        },
+        "enable_overseas_transactions": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable SEZ / Overseas Transactions"
+        },
+        "autofill_party_info": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Autofill Party Information based on GSTIN"
+        },
+        "enable_e_waybill_from_pi": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable e-Waybill Generation from Purchase Invoice"
+        },
+        "sandbox_mode": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Use API in Sandbox Mode?"
+        },
+        "apply_e_invoice_only_for_selected_companies": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Apply e-Invoice for Selected Companies"
+        },
+        "e_invoice_applicable_companies": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "company",
+              "applicable_from"
+            ],
+            "properties": {
+              "company": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "Company"
+              },
+              "applicable_from": {
+                "bsonType": [
+                  "date",
+                  "null"
+                ],
+                "description": "Applicable From"
+              }
+            }
+          },
+          "description": "e-Invoice Applicable Companies"
+        },
+        "gst_uom_map": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "uom",
+              "gst_uom"
+            ],
+            "properties": {
+              "uom": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "UOM"
+              },
+              "gst_uom": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "GST UOM"
+              }
+            }
+          },
+          "description": "gst_uom_map"
+        },
+        "generate_e_waybill_with_e_invoice": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Generate e-Waybill with e-Invoice"
+        },
+        "archive_party_info_days": {
+          "bsonType": [
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Use Archived Party Information (In Days)"
+        },
+        "gstin_status_refresh_interval": {
+          "bsonType": [
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "GSTIN Status Refresh Interval (In Days)"
+        },
+        "rcm_threshold": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Invoice Value Threshold for Reverse Charge"
+        },
+        "distribute_expense_with_isd_credit": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Distribute Expense with ISD Credit"
+        },
+        "auto_create_isd_recipient_invoice": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Auto Create ISD Recipient Invoice for Intra-Company Distributions"
+        },
+        "enable_rcm_for_unregistered_supplier": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable Reverse Charge for Purchase from Unregistered Supplier"
+        },
+        "require_supplier_invoice_no": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Require Vendor Document Reference for GST Purchases or Receipts"
+        },
+        "validate_gstin_status": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Refresh and Validate GSTIN Status in Transactions"
+        },
+        "gstn_public_certificate": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GSTN Public Certificate"
+        },
+        "nic_public_key": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "NIC Public Key"
+        },
+        "enable_e_waybill_from_pr": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable e-Waybill Generation from Purchase Receipt"
+        },
+        "enable_auto_reconciliation": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable Auto Reconciliation"
+        },
+        "inward_supply_period": {
+          "bsonType": [
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Inward Supply Period in months"
+        },
+        "reconcile_on_monday": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Monday"
+        },
+        "reconcile_on_friday": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Friday"
+        },
+        "reconcile_on_tuesday": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Tuesday"
+        },
+        "reconcile_on_saturday": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Saturday"
+        },
+        "reconcile_on_wednesday": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Wednesday"
+        },
+        "reconcile_on_sunday": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Sunday"
+        },
+        "reconcile_on_thursday": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Thursday"
+        },
+        "enable_retry_einv_ewb_generation": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable Retry e-Invoice/e-Waybill Generation"
+        },
+        "is_retry_einv_ewb_generation_pending": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Is Retry e-Invoice/e-Waybill Pending"
+        },
+        "enable_sales_through_ecommerce_operators": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable Sales through E-commerce Operators"
+        },
+        "role_allowed_to_modify": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Role Allowed to Modify Transactions"
+        },
+        "restrict_changes_after_gstr_1": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Restrict Changes to Transactions After Filing"
+        },
+        "enable_e_waybill_for_sc": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable e-Waybill Generation for Subcontracting and Material Transfer"
+        },
+        "enable_e_waybill_from_asset_movement": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable e-Waybill Generation from Asset Movement"
+        },
+        "fetch_e_invoice_details_from_gst_portal": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Fetch e-Invoice details from GST Portal"
+        },
+        "auto_cancel_e_waybill": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Automatically Cancel e-Waybill on Cancellation"
+        },
+        "auto_cancel_e_invoice": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Automatically Cancel e-Invoice on Invoice Cancellation"
+        },
+        "reason_for_e_waybill_cancellation": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Duplicate",
+            "Order Cancelled",
+            "Data Entry Mistake",
+            null
+          ],
+          "description": "Default Reason for e-Waybill Cancellation"
+        },
+        "reason_for_e_invoice_cancellation": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Duplicate",
+            "Order Cancelled",
+            "Data Entry Mistake",
+            null
+          ],
+          "description": "Default Reason for e-Invoice Cancellation"
+        },
+        "compare_unfiled_data": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Compare Data with GST Portal Before Filing"
+        },
+        "enable_gstr_1_api": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enable GSTR-1 API Features"
+        },
+        "restrict_cancel_if_e_invoice_final": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Restrict Cancellation if e-Invoice not Cancellable"
+        },
+        "e_invoice_reporting_time_limit_days": {
+          "bsonType": [
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "e-Invoice Reporting Time Limit (in Days)"
+        },
+        "use_fallback_for_nic": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Use Fallback APIs for e-Waybill and e-Invoice"
+        },
+        "e_waybill_threshold_for_intrastate": {
+          "bsonType": "array",
+          "items": {
+            "bsonType": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "bsonType": [
+                  "string",
+                  "null"
+                ],
+                "description": "State"
+              },
+              "intrastate_applicable": {
+                "bsonType": [
+                  "bool",
+                  "int",
+                  "null"
+                ],
+                "description": "Intrastate Applicable"
+              },
+              "intrastate_threshold": {
+                "bsonType": [
+                  "double",
+                  "decimal",
+                  "int",
+                  "long",
+                  "null"
+                ],
+                "description": "Intrastate Threshold"
+              }
+            }
+          },
+          "description": "e-Waybill Threshold for Intrastate"
+        },
+        "nil_exempt_e_invoice_treatment": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Do Not Generate",
+            "Generate with Other Charges",
+            "Generate with Taxable Values",
+            null
+          ],
+          "description": "Nil / Exempted / Non-GST Items in e-Invoice"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      },
+      "description": "api_secret: Password -> api_secret_vault_ref"
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1
+      },
+      "unique": true,
+      "name": "one_per_org"
+    }
+  ]
+}

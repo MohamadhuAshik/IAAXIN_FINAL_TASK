@@ -1,0 +1,195 @@
+{
+  "doctype": "GSTR 3B Report",
+  "collection": "gstr_3b_report",
+  "source": "india_compliance/gst_india/doctype/gstr_3b_report/gstr_3b_report.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "year": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            null
+          ],
+          "description": "Year"
+        },
+        "json_output": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "JSON Output"
+        },
+        "enqueue_report": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Enqueue Report"
+        },
+        "filter_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "ITC Claim Period",
+            "Posting Date",
+            null
+          ],
+          "description": "Filter By"
+        },
+        "generation_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Status"
+        },
+        "filing_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Not Filed",
+            "Filed",
+            null
+          ],
+          "description": "Filing Status"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "month_or_quarter": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Apr - Jun",
+            "Jul - Sep",
+            "Oct - Dec",
+            "Jan - Mar",
+            "January",
+            "February",
+            "March",
+            "April",
+            "May",
+            "June",
+            "July",
+            "August",
+            "September",
+            "October",
+            "November",
+            "December",
+            null
+          ],
+          "description": "Month or Quarter"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "company": 1
+      },
+      "name": "company_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "year": 1
+      },
+      "name": "year_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "company_gstin": 1
+      },
+      "name": "company_gstin_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "month_or_quarter": 1
+      },
+      "name": "month_or_quarter_idx"
+    }
+  ]
+}

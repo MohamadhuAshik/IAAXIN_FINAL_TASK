@@ -1,0 +1,104 @@
+{
+  "doctype": "PAN",
+  "collection": "gst_pan",
+  "source": "india_compliance/gst_india/doctype/pan/pan.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "pan",
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "pan": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Pan"
+        },
+        "pan_status": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Pan Status"
+        },
+        "last_updated_on": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "Last Updated On"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "pan": 1
+      },
+      "unique": true,
+      "name": "pan_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "pan_status": 1
+      },
+      "name": "pan_status_idx"
+    }
+  ]
+}

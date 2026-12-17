@@ -1,0 +1,134 @@
+{
+  "doctype": "Purchase Reconciliation Tool",
+  "collection": "gst_purchase_reconciliation_tool",
+  "source": "india_compliance/gst_india/doctype/purchase_reconciliation_tool/purchase_reconciliation_tool.json",
+  "single": true,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id"
+      ],
+      "properties": {
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "period": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "This Month",
+            "This Quarter to Last Month",
+            "This Quarter",
+            "This Fiscal Year to Last Month",
+            "This Fiscal Year",
+            "Last Month",
+            "Last Quarter",
+            "Last Fiscal Year",
+            "Custom",
+            null
+          ],
+          "description": "Period"
+        },
+        "from_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "From Date"
+        },
+        "to_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "To Date"
+        },
+        "gst_return": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "GSTR 2B",
+            "Both GSTR 2A & 2B",
+            null
+          ],
+          "description": "GST Return"
+        },
+        "include_ignored": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "Include Ignored"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1
+      },
+      "unique": true,
+      "name": "one_per_org"
+    }
+  ]
+}

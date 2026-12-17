@@ -1,0 +1,118 @@
+{
+  "doctype": "GSTR-1",
+  "collection": "gstr_1",
+  "source": "india_compliance/gst_india/doctype/gstr_1/gstr_1.json",
+  "single": true,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "org_id"
+      ],
+      "properties": {
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "company_gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company GSTIN"
+        },
+        "year": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Year"
+        },
+        "month_or_quarter": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            null
+          ],
+          "description": "Month/Quarter"
+        },
+        "filing_preference": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "Monthly",
+            "Quarterly",
+            null
+          ],
+          "description": "Filing Preference"
+        },
+        "file_nil_gstr1": {
+          "bsonType": [
+            "bool",
+            "int",
+            "null"
+          ],
+          "description": "File Nil GSTR-1"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1
+      },
+      "unique": true,
+      "name": "one_per_org"
+    }
+  ]
+}

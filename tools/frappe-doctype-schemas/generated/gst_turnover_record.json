@@ -1,0 +1,158 @@
+{
+  "doctype": "Turnover Record",
+  "collection": "gst_turnover_record",
+  "source": "india_compliance/gst_india/doctype/turnover_record/turnover_record.json",
+  "single": false,
+  "submittable": false,
+  "tenantScoped": true,
+  "validator": {
+    "$jsonSchema": {
+      "bsonType": "object",
+      "required": [
+        "from_date",
+        "to_date",
+        "amount",
+        "company",
+        "gst_state",
+        "naming_series",
+        "org_id",
+        "name"
+      ],
+      "properties": {
+        "from_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "From Date"
+        },
+        "to_date": {
+          "bsonType": [
+            "date",
+            "null"
+          ],
+          "description": "To Date"
+        },
+        "amount": {
+          "bsonType": [
+            "double",
+            "decimal",
+            "int",
+            "long",
+            "null"
+          ],
+          "description": "Turnover Amount"
+        },
+        "company": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Company"
+        },
+        "gstin": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GSTIN"
+        },
+        "gst_state": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "GST State"
+        },
+        "period_state": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "description": "Title"
+        },
+        "naming_series": {
+          "bsonType": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "",
+            "TRN-.YY.-",
+            null
+          ],
+          "description": "Series"
+        },
+        "_id": {
+          "bsonType": "objectId"
+        },
+        "name": {
+          "bsonType": "string",
+          "description": "Frappe document name (business key)"
+        },
+        "creation": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "modified": {
+          "bsonType": [
+            "date",
+            "null"
+          ]
+        },
+        "owner": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "modified_by": {
+          "bsonType": [
+            "string",
+            "null"
+          ]
+        },
+        "org_id": {
+          "bsonType": [
+            "objectId",
+            "string"
+          ]
+        }
+      }
+    }
+  },
+  "validationLevel": "moderate",
+  "indexes": [
+    {
+      "key": {
+        "org_id": 1,
+        "name": 1
+      },
+      "unique": true,
+      "name": "name_unique"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "company": 1
+      },
+      "name": "company_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "gstin": 1
+      },
+      "name": "gstin_idx"
+    },
+    {
+      "key": {
+        "org_id": 1,
+        "gst_state": 1
+      },
+      "name": "gst_state_idx"
+    }
+  ]
+}

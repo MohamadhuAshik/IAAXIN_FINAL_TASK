@@ -1,0 +1,68 @@
+{
+ "b2b": [
+  {
+   "ctin": "24AACT1234F1Z5",
+   "trdnm": "Acme Traders",
+   "inv": [
+    {
+     "inum": "INV-001",
+     "idt": "10-05-2024",
+     "val": 14200,
+     "pos": "06",
+     "itms": [
+      {
+       "itm_det": {
+        "rt": 18,
+        "txval": 10000,
+        "iamt": 0,
+        "camt": 900,
+        "samt": 900
+       }
+      },
+      {
+       "itm_det": {
+        "rt": 5,
+        "txval": 2000,
+        "iamt": 100
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "isd": [
+  {
+   "ctin": "16DEFPS8555D1Z7",
+   "trdnm": "ISD Co",
+   "doclist": [
+    {
+     "isd_docty": "ISD",
+     "docnum": "S0080",
+     "docdt": "03-03-2016",
+     "iamt": 20,
+     "camt": 20,
+     "samt": 20
+    },
+    {
+     "isd_docty": "ISDCN",
+     "docnum": "CN-1",
+     "docdt": "04-03-2016",
+     "iamt": 5,
+     "camt": 5,
+     "samt": 5
+    }
+   ]
+  }
+ ],
+ "tcs": [
+  {
+   "etin": "27AAECS1234F1Z5",
+   "sup_val": 1000,
+   "tx_val": 900,
+   "iamt": 10,
+   "camt": 5,
+   "samt": 5
+  }
+ ]
+}
