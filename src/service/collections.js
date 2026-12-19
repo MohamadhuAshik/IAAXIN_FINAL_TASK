@@ -42,6 +42,27 @@ export const COLLECTIONS = {
   },
   gst_api_log: { required: ['created_at'], properties: { created_at: date } },
   gst_gstin: { required: ['gstin'], properties: { gstin: { bsonType: 'string', minLength: 15, maxLength: 15 } } },
+  gst_gstin_registry: {
+    required: ['org_id', 'gstin'],
+    properties: {
+      org_id: tenant,
+      gstin: { bsonType: 'string', minLength: 15, maxLength: 15 },
+      pan: strOrNull,
+      state_number: strOrNull,
+      state: strOrNull,
+      legal_name: strOrNull,
+      trade_name: strOrNull,
+      branch_name: strOrNull,
+      registration_type: strOrNull,
+      filing_frequency: { enum: ['Monthly', 'Quarterly'] },
+      e_invoice_applicable: { bsonType: 'bool' },
+      is_active: { bsonType: 'bool' },
+      addresses: { bsonType: 'array' },
+      contacts: { bsonType: 'array' },
+      signatories: { bsonType: 'array' },
+      settings: { bsonType: 'object' },
+    },
+  },
   gst_hsn_code: { required: ['hsn_code'], properties: { hsn_code: str, description: strOrNull } },
 };
 

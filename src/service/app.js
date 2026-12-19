@@ -22,6 +22,7 @@ import { fiscalYear } from './repository.js';
 import { importReturn } from '../gstr2/importer.js';
 import { generateWithRetry } from './generation.js';
 import { searchHsn } from './hsn.js';
+import { assertNoSecrets, mapPortalGstinInfo, mergeEffectiveSettings, normalizeGstinRegistration } from './gstinRegistry.js';
 import { exportGstr2b, exportGstr2a } from '../exports/gstr2Excel.js';
 import { exportGstr1Excel, storeShape } from '../exports/gstr1Excel.js';
 import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gstr1BooksReconcileExcel.js';
@@ -29,8 +30,10 @@ import { exportReconciliationExcel } from '../exports/reconciliationExcel.js';
 import { summarizeGstr1 } from '../gstr1/summary.js';
 import { formatPeriod, DEFERRED } from '../itc/claimPeriod.js';
 import { OtpRequiredError, InvalidOtpError } from '../portal/returnsClient.js';
-import { downloadGstr2b, downloadGstr2a, downloadIms, completeQueuedIms, uploadIms, checkImsUpload, uploadGstr1, gstr1UploadStatus, proceedGstr1, fileGstr1, compareGstr1WithPortal,
-  saveGstr3bToPortal, gstr3bPortalView, submitGstr3b, offsetGstr3bLiability, fileGstr3b, completeQueuedReturn, regenerateGstr2b, gstr2bRegenerationStatus } from '../returns/portalFlows.js';
+import {
+  downloadGstr2b, downloadGstr2a, downloadIms, completeQueuedIms, uploadIms, checkImsUpload, uploadGstr1, gstr1UploadStatus, proceedGstr1, fileGstr1, compareGstr1WithPortal,
+  saveGstr3bToPortal, gstr3bPortalView, submitGstr3b, offsetGstr3bLiability, fileGstr3b, completeQueuedReturn, regenerateGstr2b, gstr2bRegenerationStatus
+} from '../returns/portalFlows.js';
 import { buildGstr3b } from '../gstr3b/gstr3b.js';
 import { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary } from '../reports/reports.js';
 import { runBooksCheck, assertBooksInSync } from '../reports/booksCheck.js';
@@ -80,7 +83,16 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
   r.use(express.json({ limit: '5mb' }));
   r.use((req, _res, next) => (req.orgId ? next() : next(new GstValidationError('NO_TENANT', 'Missing tenant (req.orgId) — mount behind NDE auth'))));
 
-  const settingsOf = async (orgId) => withDefaults(await repo.getSettings(orgId) || {});
+  const settingsOf = async (orgId, gstin) => {
+    const orgSettings = (await repo.getSettings(orgId)) || {};
+    const gstinEntry = gstin && repo.getGstinRegistration ? await repo.getGstinRegistration(orgId, gstin) : null;
+    return mergeEffectiveSettings(orgSettings, gstinEntry);
+  };
+  const filingPrefOf = async (orgId, gstin, explicit) => {
+    if (explicit) return explicit;
+    const reg = gstin && repo.getGstinRegistration ? await repo.getGstinRegistration(orgId, gstin) : null;
+    return reg?.filing_frequency || 'Monthly';
+  };
   const load = async (req) => {
     const d = await repo.getDocument(req.orgId, req.params.docType, req.params.name, req.query.fy);
     if (!d) throw new GstValidationError('NOT_FOUND', `${req.params.docType} ${req.params.name} not found`);
@@ -93,25 +105,83 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
   const opts = () => ({ today: now() });
 
   // ---------- settings ----------
-  r.get('/settings', ah(async (req, res) => res.json(await settingsOf(req.orgId))));
+  r.get('/settings', ah(async (req, res) => res.json(await settingsOf(req.orgId, req.query.gstin))));
   r.put('/settings', ah(async (req, res) => {
     const { org_id: _ignored, ...s } = req.body || {};
-    for (const k of Object.keys(s)) if (/password|secret|token/i.test(k)) throw new GstValidationError('SECRET_IN_SETTINGS', `${k}: store secrets in the vault, not in GST settings`);
+    assertNoSecrets(s, 'GST settings');
     await repo.saveSettings(req.orgId, s);
     res.json(await settingsOf(req.orgId));
+  }));
+
+  // ---------- GSTIN registry (Phase 1: multi-GSTIN masters, business profile, per-GSTIN settings) ----------
+  r.get('/gstins', ah(async (req, res) => {
+    const q = {};
+    if (req.query.active !== undefined) q.is_active = req.query.active === 'true';
+    const items = await repo.listGstinRegistrations(req.orgId, q);
+    const orgSettings = (await repo.getSettings(req.orgId)) || {};
+    res.json(items.map((entry) => ({ ...entry, effective_settings: mergeEffectiveSettings(orgSettings, entry) })));
+  }));
+
+  r.get('/gstins/:gstin', ah(async (req, res) => {
+    const gstin = validateGstin(req.params.gstin);
+    const entry = await repo.getGstinRegistration(req.orgId, gstin);
+    if (!entry) throw new GstValidationError('NOT_FOUND', `GSTIN ${gstin} is not registered for this organisation`);
+    res.json({ ...entry, effective_settings: await settingsOf(req.orgId, gstin) });
+  }));
+
+  r.put('/gstins/:gstin', ah(async (req, res) => {
+    const gstin = validateGstin(req.params.gstin);
+    const existing = await repo.getGstinRegistration(req.orgId, gstin);
+    const normalized = normalizeGstinRegistration(gstin, req.body || {}, existing);
+    const saved = await repo.saveGstinRegistration(req.orgId, normalized);
+    res.json({ ...saved, effective_settings: await settingsOf(req.orgId, gstin) });
+  }));
+
+  r.post('/gstins/:gstin/refresh', ah(async (req, res) => {
+    const gstin = validateGstin(req.params.gstin);
+    const existing = await repo.getGstinRegistration(req.orgId, gstin);
+    const settings = await settingsOf(req.orgId, gstin);
+    const { einvoice } = await portal(req.orgId, settings);
+    const info = await einvoice.getGstinInfo(gstin);
+    const portalProfile = mapPortalGstinInfo(gstin, info);
+    await repo.saveGstin(portalProfile);
+    const addresses = portalProfile.address
+      ? [portalProfile.address, ...(existing?.addresses || []).filter((a) => a.source !== 'portal')]
+      : (existing?.addresses || []);
+    if (portalProfile.address) portalProfile.address.source = 'portal';
+    const merged = normalizeGstinRegistration(gstin, {
+      legal_name: portalProfile.legal_name ?? existing?.legal_name ?? null,
+      trade_name: portalProfile.trade_name ?? existing?.trade_name ?? null,
+      registration_type: existing?.registration_type ?? portalProfile.gst_category,
+      portal_status: portalProfile.status ?? null,
+      is_blocked: Boolean(portalProfile.is_blocked),
+      registration_date: portalProfile.registration_date ?? existing?.registration_date ?? null,
+      cancelled_date: portalProfile.cancelled_date ?? existing?.cancelled_date ?? null,
+      addresses,
+      portal_refreshed_at: now(),
+    }, existing);
+    const saved = await repo.saveGstinRegistration(req.orgId, merged);
+    res.json({ ...saved, effective_settings: await settingsOf(req.orgId, gstin) });
+  }));
+
+  r.delete('/gstins/:gstin', ah(async (req, res) => {
+    const gstin = validateGstin(req.params.gstin);
+    const out = await repo.deleteGstinRegistration(req.orgId, gstin);
+    if (!out.deleted) throw new GstValidationError('NOT_FOUND', `GSTIN ${gstin} is not registered for this organisation`);
+    res.json({ deleted: true, gstin });
   }));
 
   // ---------- documents ----------
   r.post('/calculate', ah(async (req, res) => {
     const doc = assertGstDocument(req.body);
-    res.json(await computeTaxes(doc, { posBasis: (await settingsOf(req.orgId)).pos_basis }));
+    res.json(await computeTaxes(doc, { posBasis: (await settingsOf(req.orgId, doc.company_gstin)).pos_basis }));
   }));
 
   r.post('/documents', ah(async (req, res) => {
     const doc = assertGstDocument(req.body);
     validateGstin(doc.company_gstin, { label: 'Company GSTIN' });
     if (doc.billing_address?.gstin) validateGstin(doc.billing_address.gstin, { label: 'Party GSTIN' });
-    const computed = await computeTaxes(doc, { posBasis: (await settingsOf(req.orgId)).pos_basis });
+    const computed = await computeTaxes(doc, { posBasis: (await settingsOf(req.orgId, doc.company_gstin)).pos_basis });
     if (computed.doc_type === 'purchase_invoice') {
       // set_or_validate_itc_claim_period: default to the posting month; later matches / IMS actions move it
       const existing = await repo.getDocument(req.orgId, computed.doc_type, computed.name, fiscalYear(computed.posting_date));
@@ -146,18 +216,19 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
 
   // ---------- e-Invoice ----------
   r.get('/documents/:docType/:name/e-invoice/payload', ah(async (req, res) => {
-    res.json(buildEInvoicePayload(await load(req), await settingsOf(req.orgId), opts()));
+    const doc = await load(req);
+    res.json(buildEInvoicePayload(doc, await settingsOf(req.orgId, doc.company_gstin), opts()));
   }));
 
   r.post('/documents/:docType/:name/e-invoice', ah(async (req, res) => {
-    const doc = await load(req); const settings = await settingsOf(req.orgId);
+    const doc = await load(req); const settings = await settingsOf(req.orgId, doc.company_gstin);
     const payload = buildEInvoicePayload(doc, settings, opts()); // validation errors before any portal call
     void payload;
     res.json(await generateWithRetry('e-Invoice', { repo, orgId: req.orgId, doc, settings, api: await portal(req.orgId, settings), today: now() }));
   }));
 
   r.post('/documents/:docType/:name/e-invoice/cancel', ah(async (req, res) => {
-    const d = await load(req); const settings = await settingsOf(req.orgId);
+    const d = await load(req); const settings = await settingsOf(req.orgId, d.company_gstin);
     const { reason, remark } = req.body || {};
     if (!d.irn) throw new GstValidationError('EINV_NOT_GENERATED', 'No e-Invoice found for this document');
     if (!EINV_CANCEL[reason]) throw new GstValidationError('CANCEL_REASON', `reason must be one of ${Object.keys(EINV_CANCEL).join(', ')}`);
@@ -170,12 +241,12 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
 
   // ---------- e-Waybill ----------
   r.post('/documents/:docType/:name/e-waybill', ah(async (req, res) => {
-    const doc = await load(req); const settings = await settingsOf(req.orgId);
+    const doc = await load(req); const settings = await settingsOf(req.orgId, doc.company_gstin);
     res.json(await generateWithRetry('e-Waybill', { repo, orgId: req.orgId, doc, settings, api: await portal(req.orgId, settings), today: now() }));
   }));
 
   const ewbAction = (path, build, call) => r.post(`/documents/:docType/:name/e-waybill/${path}`, ah(async (req, res) => {
-    const d = await load(req); const settings = await settingsOf(req.orgId);
+    const d = await load(req); const settings = await settingsOf(req.orgId, d.company_gstin);
     const data = build(new EWaybillData(d, settings, opts()), req.body || {}, now());
     const { ewaybill } = await portal(req.orgId, settings);
     const result = await ewaybill[call](data);
@@ -198,38 +269,23 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
     const gstin = validateGstin(req.params.gstin);
     const cached = await repo.getGstin(gstin);
     if (cached && !req.query.refresh) return res.json(cached);
-    const settings = await settingsOf(req.orgId);
+    const settings = await settingsOf(req.orgId, gstin);
     if (!portalFor) return res.json({ gstin, gst_category: guessGstCategory(gstin, 'India'), source: 'offline' });
     const { einvoice } = await portal(req.orgId, settings);
     const info = await einvoice.getGstinInfo(gstin);
     // 3028 = GSTIN does not exist; 3029 = exists but not active (IGNORED_ERROR_CODES upstream)
-    if (info.error_code === '3028') throw new GstValidationError('GSTIN_NOT_FOUND', `GSTIN ${gstin} is not registered on the GST portal`, { field: 'gstin' });
-    if (info.error_code) {
-      const out = { gstin, status: 'Inactive', gst_category: guessGstCategory(gstin, 'India'), source: 'portal', portal_message: info.error_message };
-      await repo.saveGstin(out);
-      return res.json(out);
-    }
-    const out = {
-      gstin, legal_name: info.LegalName ?? null, trade_name: info.TradeName ?? null,
-      status: { ACT: 'Active', CNL: 'Cancelled', INA: 'Inactive', PRO: 'Provisional', SUS: 'Suspended' }[info.Status] ?? info.Status ?? null,
-      is_blocked: info.BlkStatus === 'B', gst_category: guessGstCategory(gstin, 'India'),
-      registration_date: info.DtReg ?? null, cancelled_date: info.DtDReg ?? null,
-      address: info.AddrBnm || info.AddrSt ? {
-        address_line1: [info.AddrBno, info.AddrBnm].filter(Boolean).join(', ') || null, address_line2: [info.AddrFlno, info.AddrSt].filter(Boolean).join(', ') || null,
-        city: info.AddrLoc ?? null, pincode: info.AddrPncd ? String(info.AddrPncd) : null, gst_state_number: info.StateCode ? String(info.StateCode).padStart(2, '0') : gstin.slice(0, 2),
-      } : null,
-      source: 'portal',
-    };
+    const out = mapPortalGstinInfo(gstin, info);
     await repo.saveGstin(out);
     res.json(out);
   }));
 
   // ---------- Returns ----------
   const gstr1 = ah(async (req, res) => {
-    const { gstin, period, filing_preference: filingPreference = 'Monthly' } = req.query;
+    const { gstin, period } = req.query;
+    validateGstin(gstin, { label: 'GSTIN' });
+    const filingPreference = await filingPrefOf(req.orgId, gstin, req.query.filing_preference);
     if (req.query.strict) await assertBooksInSync(repo, req.orgId, gstin, period);
     const { advances_received: advancesReceived = [], advances_adjusted: advancesAdjusted = [] } = req.method === 'POST' ? req.body || {} : {};
-    validateGstin(gstin, { label: 'GSTIN' });
     const { fromDate, toDate } = gstr1Range(period, filingPreference);
     const filedDocKeys = filingPreference === 'Quarterly' ? await filedIffKeys(repo, req.orgId, gstin, period) : [];
     const docs = await repo.listDocuments({ orgId: req.orgId, companyGstin: gstin, fromDate, toDate });
@@ -250,7 +306,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
     const filterBy = req.query.filter_by === 'ITC Claim Period' ? 'ITC Claim Period' : 'Posting Date';
     // with ITC Claim Period, purchases posted earlier but claimed this month count too
     const pool = filterBy === 'ITC Claim Period' ? await repo.listDocuments({ orgId: req.orgId, companyGstin: gstin }) : docs;
-    const json = buildGstr3b(pool, { companyGstin: gstin, period, fromDate, toDate, filterBy, advancesReceived: body.advances_received, advancesAdjusted: body.advances_adjusted, settings: await settingsOf(req.orgId) });
+    const json = buildGstr3b(pool, { companyGstin: gstin, period, fromDate, toDate, filterBy, advancesReceived: body.advances_received, advancesAdjusted: body.advances_adjusted, settings: await settingsOf(req.orgId, gstin) });
     await repo.saveReturn(req.orgId, { return_type: 'GSTR3B', gstin, period, json, generated_at: now() });
     res.json(json);
   });
@@ -279,7 +335,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
     if (name === 'hsn-inward') return res.json(hsnSummaryInward(docs, a));
     if (name === 'sales-register') return res.json(register(docs, { ...a, docType: 'sales_invoice' }));
     if (name === 'purchase-register') return res.json(register(docs, { ...a, docType: 'purchase_invoice' }));
-    if (name === 'e-invoice-summary') return res.json(eInvoiceSummary(docs, { ...a, settings: await settingsOf(req.orgId) }));
+    if (name === 'e-invoice-summary') return res.json(eInvoiceSummary(docs, { ...a, settings: await settingsOf(req.orgId, a.companyGstin) }));
     throw new GstValidationError('REPORT_UNKNOWN', `Unknown report ${name}`);
   }));
 
@@ -352,7 +408,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
   r.post('/portal/ims/upload', flow((api, req, q) => uploadIms(api, repo, req.orgId, { gstin: q.gstin, requestType: q.type || 'save' })));
   r.get('/portal/ims/upload/status', flow((api, req, q) => checkImsUpload(api, repo, req.orgId, { gstin: q.gstin, transactionId: q.transaction_id })));
   r.post('/portal/gstr1/upload', flow(async (api, req, q) => {
-    const pref = q.filing_preference || 'Monthly';
+    const pref = await filingPrefOf(req.orgId, q.gstin, q.filing_preference);
     const { fromDate, toDate } = gstr1Range(q.period, pref);
     await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
     const docs = await repo.listDocuments({ orgId: req.orgId, companyGstin: q.gstin, fromDate, toDate });
@@ -369,7 +425,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
     const { fromDate, toDate } = periodRange(q.period);
     const filterBy = q.filter_by === 'ITC Claim Period' ? 'ITC Claim Period' : 'Posting Date';
     const docs = filterBy === 'ITC Claim Period' ? await repo.listDocuments({ orgId: req.orgId, companyGstin: q.gstin }) : await repo.listDocuments({ orgId: req.orgId, companyGstin: q.gstin, fromDate, toDate });
-    const json = buildGstr3b(docs, { companyGstin: q.gstin, period: q.period, fromDate, toDate, filterBy, advancesReceived: q.advances_received, advancesAdjusted: q.advances_adjusted, settings: await settingsOf(req.orgId) });
+    const json = buildGstr3b(docs, { companyGstin: q.gstin, period: q.period, fromDate, toDate, filterBy, advancesReceived: q.advances_received, advancesAdjusted: q.advances_adjusted, settings: await settingsOf(req.orgId, q.gstin) });
     return saveGstr3bToPortal(api, repo, req.orgId, { gstin: q.gstin, period: q.period, json });
   }));
   r.get('/portal/gstr3b/view', flow((api, req, q) => gstr3bPortalView(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));

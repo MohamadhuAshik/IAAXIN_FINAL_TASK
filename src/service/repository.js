@@ -26,6 +26,8 @@ export class MongoRepository {
     this.returns = db.collection('gst_return_log');
     this.apiLog = db.collection('gst_api_log');
     this.gstin = db.collection('gst_gstin');
+    this.gstinRegistry = db.collection('gst_gstin_registry');
+    // this.gstHsnCode = db.collection('gst_hsn_code');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -42,6 +44,7 @@ export class MongoRepository {
     await this.returns.createIndex({ org_id: 1, return_type: 1, gstin: 1, period: 1 }, { unique: true });
     await this.apiLog.createIndex({ created_at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 180 }); // keep 180 days
     await this.gstin.createIndex({ gstin: 1 }, { unique: true });
+    await this.gstinRegistry.createIndex({ org_id: 1, gstin: 1 }, { unique: true, name: 'org_gstin_unique' });
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
       { key: { org_id: 1, company_gstin: 1, classification: 1, return_period_2b: 1 }, name: 'by_2b_period' },
@@ -58,7 +61,7 @@ export class MongoRepository {
   }
   newInwardSupplyKey() { return String(new ObjectId()); }
   async saveInwardSupply(orgId, row, key) {
-    const { _id, _key, ...data } = row;
+    const { _id, _key, creation, modified, ...data } = row;
     const k = key || this.newInwardSupplyKey();
     await this.inward.updateOne({ _id: toId(k), org_id: orgId },
       { $set: { ...data, org_id: orgId, modified: new Date() }, $setOnInsert: { creation: new Date() } }, { upsert: true });
@@ -87,7 +90,7 @@ export class MongoRepository {
   /** Upsert; keeps generation results (irn, ewaybill) if the caller resends the document */
   async saveDocument(orgId, d) {
     const key = docKey(orgId, d);
-    const { irn, ewaybill, einvoice_status, ...rest } = d;
+    const { _id, irn, ewaybill, einvoice_status, creation, modified, ...rest } = d;
     await this.tx.updateOne(key, { $set: { ...rest, ...key, modified: new Date() }, $setOnInsert: { creation: new Date() } }, { upsert: true });
     return this.getDocument(orgId, d.doc_type, d.name, key.fiscal_year);
   }
@@ -113,12 +116,30 @@ export class MongoRepository {
   async logApi(entry) { await this.apiLog.insertOne({ ...entry, created_at: new Date() }); }
   async getGstin(gstin) { return this.gstin.findOne({ gstin }, { projection: { _id: 0 } }); }
   async saveGstin(info) { await this.gstin.updateOne({ gstin: info.gstin }, { $set: { ...info, modified: new Date() } }, { upsert: true }); }
+  async getGstinRegistration(orgId, gstin) { return this.gstinRegistry.findOne({ org_id: orgId, gstin }, { projection: { _id: 0 } }); }
+  async listGstinRegistrations(orgId, query = {}) {
+    return this.gstinRegistry.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ gstin: 1 }).toArray();
+  }
+  async saveGstinRegistration(orgId, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    await this.gstinRegistry.updateOne(
+      { org_id: orgId, gstin: data.gstin },
+      { $set: { ...data, org_id: orgId, modified: new Date() }, $setOnInsert: { creation: new Date() } },
+      { upsert: true },
+    );
+    return this.getGstinRegistration(orgId, data.gstin);
+  }
+  async deleteGstinRegistration(orgId, gstin) {
+    const r = await this.gstinRegistry.deleteOne({ org_id: orgId, gstin });
+    return { deleted: r.deletedCount > 0 };
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  async ensureIndexes() {}
+  // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), inward: new Map() }; this.seq = 0; }
+  async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
   #k(o, d) { const k = docKey(o, d); return `${k.org_id}|${k.doc_type}|${k.name}|${k.fiscal_year}`; }
@@ -145,6 +166,23 @@ export class MemoryRepository {
   async logApi(e) { this.s.api.push(e); }
   async getGstin(g) { return this.s.gstin.get(g) ?? null; }
   async saveGstin(i) { this.s.gstin.set(i.gstin, i); }
+  async getGstinRegistration(o, g) { return structuredClone(this.s.gstinRegistry.get(`${o}|${g}`) ?? null); }
+  async listGstinRegistrations(o, q = {}) {
+    return structuredClone(
+      [...this.s.gstinRegistry.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => (a.gstin < b.gstin ? -1 : a.gstin > b.gstin ? 1 : 0)),
+    );
+  }
+  async saveGstinRegistration(o, entry) {
+    const k = `${o}|${entry.gstin}`;
+    const prev = this.s.gstinRegistry.get(k) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, ...structuredClone(entry), org_id: o, modified: now };
+    this.s.gstinRegistry.set(k, doc);
+    return structuredClone(doc);
+  }
+  async deleteGstinRegistration(o, g) { return { deleted: this.s.gstinRegistry.delete(`${o}|${g}`) }; }
 
   #match(row, q) {
     return Object.entries(q).every(([k, v]) => {

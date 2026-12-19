@@ -101,6 +101,9 @@ class Collection {
     return next;
   }
   async updateOne(q, update, opts = {}) {
+    for (const k of Object.keys(update.$setOnInsert || {})) {
+      if (k in (update.$set || {})) throw Object.assign(new Error(`Updating the path '${k}' would create a conflict at '${k}'`), { code: 40 });
+    }
     const i = this.docs.findIndex((d) => match(d, q));
     if (i >= 0) { const n = this.apply(this.docs[i], update, false); n._id = this.docs[i]._id; this.validate(n); this.checkUnique(n, this.docs[i]); this.docs[i] = n; return { matchedCount: 1 }; }
     if (!opts.upsert) return { matchedCount: 0 };

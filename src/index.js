@@ -47,3 +47,4 @@ export { assertGstAdjustment } from './schema/index.js';
 export { generateEInvoice, generateEWaybill, generateWithRetry, retryPendingGenerations } from './service/generation.js';
 export { ensureCollections, COLLECTIONS, validatorFor } from './service/collections.js';
 export { seedHsnCodes, searchHsn } from './service/hsn.js';
+export { normalizeGstinRegistration, mergeEffectiveSettings, mapPortalGstinInfo } from './service/gstinRegistry.js';

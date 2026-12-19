@@ -44,6 +44,14 @@ for (const [kind, make] of Object.entries(makers)) {
     await repo.saveReturn('o', { return_type: 'GSTR1', gstin: 'G', period: '112026', json: { a: 2 } });
     assert.equal((await repo.getReturn('o', 'GSTR1', 'G', '112026')).json.a, 2);
     await repo.saveGstin({ gstin: '29AAFCA7488L1ZW', legal_name: 'L' }); assert.equal((await repo.getGstin('29AAFCA7488L1ZW')).legal_name, 'L');
+    await repo.saveGstinRegistration('o', { gstin: '33AAACI1195H1ZT', branch_name: 'Chennai HQ', filing_frequency: 'Monthly', is_active: true });
+    await repo.saveGstinRegistration('o', { gstin: '29AAFCA7488L1ZW', branch_name: 'Bengaluru', filing_frequency: 'Quarterly', is_active: false });
+    await repo.saveGstinRegistration('o2', { gstin: '33AAACI1195H1ZT', branch_name: 'Other Org' });
+    assert.equal((await repo.listGstinRegistrations('o')).length, 2);
+    assert.equal((await repo.listGstinRegistrations('o', { is_active: true })).length, 1);
+    assert.equal((await repo.getGstinRegistration('o2', '33AAACI1195H1ZT')).branch_name, 'Other Org');
+    assert.equal((await repo.deleteGstinRegistration('o', '29AAFCA7488L1ZW')).deleted, true);
+    assert.equal(await repo.getGstinRegistration('o', '29AAFCA7488L1ZW'), null);
   });
 
   test(`[${kind}] inward supplies: filters (FY range, "is not set", != key), keys, update, delete`, async () => {
@@ -83,6 +91,7 @@ test('validators reject documents missing the keys queries depend on; HSN seed +
   await assert.rejects(db.collection('gst_transactions').insertOne({ org_id: 'o', doc_type: 'sales_invoice', name: 'X' }), /missing posting_date/);
   await assert.rejects(db.collection('gst_return_log').insertOne({ org_id: 'o', return_type: 'GSTR1', gstin: 'G' }), /missing period/);
   await assert.rejects(db.collection('gst_transactions').insertOne({ org_id: 'o', doc_type: 'invoice', name: 'X', posting_date: '2026-01-01', fiscal_year: '2025-26', company_gstin: '33AAACI1195H1ZT' }), /doc_type enum/);
+  await assert.rejects(db.collection('gst_gstin_registry').insertOne({ org_id: 'o', gstin: '33AAACI1195H1ZT', filing_frequency: 'Yearly' }), /filing_frequency enum/);
   assert.deepEqual(validatorFor('gst_inward_supply').$jsonSchema.required, ['org_id', 'company_gstin', 'classification']);
   await ensureCollections(db); // second run: collMod path, still fine
   assert.equal(await seedHsnCodes(db, [{ hsn_code: '61149090', description: 'Garments of other textile materials' }, { hsn_code: 998314, description: 'IT design and development services' }, { hsn_code: '99', description: 'Services' }]), 3);
