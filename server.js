@@ -54,7 +54,6 @@ async function buildPortalFor(repo) {
     const nic = await startMockNic();
     console.log(`Mock NIC server running at ${nic.url} (dev testing only)`);
     const provider = { ...PROVIDER_TEMPLATE, baseUrl: nic.url };
-    console.log("provider", provider)
     return async (orgId) => {
       const cfg = {
         provider,

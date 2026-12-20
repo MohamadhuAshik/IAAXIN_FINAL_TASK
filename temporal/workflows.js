@@ -8,6 +8,9 @@ const a = proxyActivities({ startToCloseTimeout: '30 minutes', retry: { maximumA
 /** Every night: books check for all orgs (schedule it, see schedule.js) */
 export async function gstNightly(orgIds) { return a.nightlyBooksCheck(orgIds); }
 
+/** Daily: compliance calendar due-date reminders for all orgs */
+export async function gstDueDateReminders(orgIds) { return a.dueDateReminders(orgIds); }
+
 /** Every 5 minutes: retry e-Invoices / e-Waybills that failed because the portal was down */
 export async function gstRetryGenerations(orgIds) { return a.retryPendingGenerations(orgIds); }
 

@@ -63,6 +63,23 @@ export const COLLECTIONS = {
       settings: { bsonType: 'object' },
     },
   },
+  gst_calendar: {
+    required: ['org_id', 'gstin', 'return_type', 'period', 'due_date'],
+    properties: {
+      org_id: tenant,
+      gstin: { bsonType: 'string', minLength: 15, maxLength: 15 },
+      return_type: { enum: ['GSTR1', 'IFF', 'GSTR3B', 'GSTR2B', 'GSTR6', 'CMP08', 'GSTR4', 'GSTR9'] },
+      period: { bsonType: 'string', pattern: '^\\d{6}$' },
+      due_date: { bsonType: 'string', pattern: ISO_DATE },
+      statutory_due_date: { bsonType: 'string', pattern: ISO_DATE },
+      extended_due_date: strOrNull,
+      extension_reason: strOrNull,
+      filing_frequency: { enum: ['Monthly', 'Quarterly'] },
+      status: { enum: ['Pending', 'Filed', 'Overdue', 'Not Applicable'] },
+      filed_on: strOrNull,
+      ack_num: strOrNull,
+    },
+  },
   gst_hsn_code: { required: ['hsn_code'], properties: { hsn_code: str, description: strOrNull } },
 };
 

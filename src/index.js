@@ -48,3 +48,4 @@ export { generateEInvoice, generateEWaybill, generateWithRetry, retryPendingGene
 export { ensureCollections, COLLECTIONS, validatorFor } from './service/collections.js';
 export { seedHsnCodes, searchHsn } from './service/hsn.js';
 export { normalizeGstinRegistration, mergeEffectiveSettings, mapPortalGstinInfo } from './service/gstinRegistry.js';
+export { computeStatutorySchedule, generateCalendarForOrg, listCalendarWithSummary, extendCalendarDueDate, updateCalendarStatus, runDueDateReminders } from './service/calendar.js';

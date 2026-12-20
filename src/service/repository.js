@@ -28,6 +28,7 @@ export class MongoRepository {
     this.gstin = db.collection('gst_gstin');
     this.gstinRegistry = db.collection('gst_gstin_registry');
     // this.gstHsnCode = db.collection('gst_hsn_code');
+    this.calendar = db.collection('gst_calendar');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -45,6 +46,10 @@ export class MongoRepository {
     await this.apiLog.createIndex({ created_at: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 180 }); // keep 180 days
     await this.gstin.createIndex({ gstin: 1 }, { unique: true });
     await this.gstinRegistry.createIndex({ org_id: 1, gstin: 1 }, { unique: true, name: 'org_gstin_unique' });
+    await this.calendar.createIndexes([
+      { key: { org_id: 1, gstin: 1, return_type: 1, period: 1 }, unique: true, name: 'calendar_unique' },
+      { key: { org_id: 1, due_date: 1 }, name: 'calendar_due' },
+    ]);
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
       { key: { org_id: 1, company_gstin: 1, classification: 1, return_period_2b: 1 }, name: 'by_2b_period' },
@@ -133,12 +138,33 @@ export class MongoRepository {
     const r = await this.gstinRegistry.deleteOne({ org_id: orgId, gstin });
     return { deleted: r.deletedCount > 0 };
   }
+
+  // ---- GST Compliance Calendar ----
+  async getCalendarEntry(orgId, gstin, returnType, period) {
+    return this.calendar.findOne({ org_id: orgId, gstin, return_type: returnType, period }, { projection: { _id: 0 } });
+  }
+  async listCalendarEntries(orgId, query = {}) {
+    return this.calendar.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ due_date: 1, gstin: 1 }).toArray();
+  }
+  async saveCalendarEntry(orgId, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    await this.calendar.updateOne(
+      { org_id: orgId, gstin: data.gstin, return_type: data.return_type, period: data.period },
+      { $set: { ...data, org_id: orgId, modified: new Date() }, $setOnInsert: { creation: new Date() } },
+      { upsert: true },
+    );
+    return this.getCalendarEntry(orgId, data.gstin, data.return_type, data.period);
+  }
+  async deleteCalendarEntry(orgId, gstin, returnType, period) {
+    const r = await this.calendar.deleteOne({ org_id: orgId, gstin, return_type: returnType, period });
+    return { deleted: r.deletedCount > 0 };
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
   // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), inward: new Map() }; this.seq = 0; }
   async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
@@ -183,6 +209,24 @@ export class MemoryRepository {
     return structuredClone(doc);
   }
   async deleteGstinRegistration(o, g) { return { deleted: this.s.gstinRegistry.delete(`${o}|${g}`) }; }
+  async getCalendarEntry(o, g, rt, p) { return structuredClone(this.s.calendar.get(`${o}|${g}|${rt}|${p}`) ?? null); }
+  async listCalendarEntries(o, q = {}) {
+    return structuredClone(
+      [...this.s.calendar.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => (a.due_date !== b.due_date ? (a.due_date < b.due_date ? -1 : 1) : (a.gstin < b.gstin ? -1 : a.gstin > b.gstin ? 1 : 0))),
+    );
+  }
+  async saveCalendarEntry(o, entry) {
+    const k = `${o}|${entry.gstin}|${entry.return_type}|${entry.period}`;
+    const prev = this.s.calendar.get(k) || {};
+    const now = new Date();
+    const { _id, creation, modified, ...data } = entry;
+    const doc = { creation: prev.creation || now, ...structuredClone(data), org_id: o, modified: now };
+    this.s.calendar.set(k, doc);
+    return structuredClone(doc);
+  }
+  async deleteCalendarEntry(o, g, rt, p) { return { deleted: this.s.calendar.delete(`${o}|${g}|${rt}|${p}`) }; }
 
   #match(row, q) {
     return Object.entries(q).every(([k, v]) => {

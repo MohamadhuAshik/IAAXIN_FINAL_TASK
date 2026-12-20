@@ -23,6 +23,7 @@ import { importReturn } from '../gstr2/importer.js';
 import { generateWithRetry } from './generation.js';
 import { searchHsn } from './hsn.js';
 import { assertNoSecrets, mapPortalGstinInfo, mergeEffectiveSettings, normalizeGstinRegistration } from './gstinRegistry.js';
+import { extendCalendarDueDate, generateCalendarForOrg, listCalendarWithSummary, updateCalendarStatus } from './calendar.js';
 import { exportGstr2b, exportGstr2a } from '../exports/gstr2Excel.js';
 import { exportGstr1Excel, storeShape } from '../exports/gstr1Excel.js';
 import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gstr1BooksReconcileExcel.js';
@@ -169,6 +170,41 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
     const out = await repo.deleteGstinRegistration(req.orgId, gstin);
     if (!out.deleted) throw new GstValidationError('NOT_FOUND', `GSTIN ${gstin} is not registered for this organisation`);
     res.json({ deleted: true, gstin });
+  }));
+
+  // ---------- Compliance calendar (Phase 1, Build Plan #9) ----------
+  r.get('/calendar', ah(async (req, res) => {
+    res.json(await listCalendarWithSummary(repo, req.orgId, req.query, now()));
+  }));
+
+  r.post('/calendar/generate', ah(async (req, res) => {
+    const { period, periods, gstin } = req.body || {};
+    res.json(await generateCalendarForOrg(repo, req.orgId, { period, periods, gstin, today: now() }));
+  }));
+
+  r.patch('/calendar/:gstin/:returnType/:period/extend', ah(async (req, res) => {
+    const { extended_due_date: extendedDueDate, reason } = req.body || {};
+    res.json(await extendCalendarDueDate(repo, req.orgId, {
+      gstin: req.params.gstin,
+      returnType: req.params.returnType,
+      period: req.params.period,
+      extendedDueDate,
+      reason,
+      today: now(),
+    }));
+  }));
+
+  r.patch('/calendar/:gstin/:returnType/:period/status', ah(async (req, res) => {
+    const { status, filed_on: filedOn, ack_num: ackNum } = req.body || {};
+    res.json(await updateCalendarStatus(repo, req.orgId, {
+      gstin: req.params.gstin,
+      returnType: req.params.returnType,
+      period: req.params.period,
+      status,
+      filedOn,
+      ackNum,
+      today: now(),
+    }));
   }));
 
   // ---------- documents ----------
