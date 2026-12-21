@@ -8,6 +8,7 @@
  */
 import { filtersToMongo } from '../gstr2/importer.js';
 import { ObjectId } from 'mongodb';
+import { randomUUID } from 'node:crypto';
 
 /** Keys come from API callers too: an invalid id is "not found", never a driver crash */
 const toId = (k) => (ObjectId.isValid(String(k)) && String(k).length === 24 ? new ObjectId(String(k)) : null);
@@ -29,6 +30,8 @@ export class MongoRepository {
     this.gstinRegistry = db.collection('gst_gstin_registry');
     // this.gstHsnCode = db.collection('gst_hsn_code');
     this.calendar = db.collection('gst_calendar');
+    this.notices = db.collection('gst_notices');
+    this.notifications = db.collection('notifications');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -49,6 +52,15 @@ export class MongoRepository {
     await this.calendar.createIndexes([
       { key: { org_id: 1, gstin: 1, return_type: 1, period: 1 }, unique: true, name: 'calendar_unique' },
       { key: { org_id: 1, due_date: 1 }, name: 'calendar_due' },
+    ]);
+    await this.notices.createIndexes([
+      { key: { org_id: 1, notice_id: 1 }, unique: true, name: 'notice_unique' },
+      { key: { org_id: 1, gstin: 1, due_date: 1 }, name: 'notice_gstin_due' },
+    ]);
+    await this.notifications.createIndexes([
+      { key: { org_id: 1, notification_id: 1 }, unique: true, name: 'notif_unique' },
+      { key: { org_id: 1, dedup_key: 1 }, unique: true, partialFilterExpression: { dedup_key: { $type: 'string' } }, name: 'notif_dedup_unique' },
+      { key: { org_id: 1, is_read: 1, created_at: -1 }, name: 'notif_unread' },
     ]);
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
@@ -159,12 +171,82 @@ export class MongoRepository {
     const r = await this.calendar.deleteOne({ org_id: orgId, gstin, return_type: returnType, period });
     return { deleted: r.deletedCount > 0 };
   }
+
+  // ---- GST Notices Register ----
+  async getNotice(orgId, noticeId) {
+    return this.notices.findOne({ org_id: orgId, notice_id: noticeId }, { projection: { _id: 0 } });
+  }
+  async listNotices(orgId, query = {}) {
+    return this.notices.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ due_date: 1, notice_id: 1 }).toArray();
+  }
+  async saveNotice(orgId, notice) {
+    const { _id, creation, modified, ...data } = notice;
+    const noticeId = data.notice_id || randomUUID();
+    await this.notices.updateOne(
+      { org_id: orgId, notice_id: noticeId },
+      { $set: { ...data, org_id: orgId, notice_id: noticeId, modified: new Date() }, $setOnInsert: { creation: new Date() } },
+      { upsert: true },
+    );
+    return this.getNotice(orgId, noticeId);
+  }
+  async deleteNotice(orgId, noticeId) {
+    const r = await this.notices.deleteOne({ org_id: orgId, notice_id: noticeId });
+    return { deleted: r.deletedCount > 0 };
+  }
+
+  // ---- Notifications / Alerts ----
+  async getNotification(orgId, notificationId) {
+    return this.notifications.findOne({ org_id: orgId, notification_id: notificationId }, { projection: { _id: 0 } });
+  }
+  async listNotifications(orgId, query = {}) {
+    return this.notifications.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ created_at: -1, notification_id: -1 }).toArray();
+  }
+  async saveNotification(orgId, notif) {
+    const { _id, creation, modified, notification_id, is_read, read_at, created_at, dedup_key, ...data } = notif;
+    const now = new Date();
+    const id = notification_id || randomUUID();
+    const filter = dedup_key ? { org_id: orgId, dedup_key } : { org_id: orgId, notification_id: id };
+    const setFields = { ...data, org_id: orgId, modified: now };
+    if (dedup_key) setFields.dedup_key = dedup_key;
+    await this.notifications.updateOne(
+      filter,
+      {
+        $set: setFields,
+        $setOnInsert: {
+          notification_id: id,
+          is_read: Boolean(is_read),
+          read_at: read_at ?? null,
+          created_at: created_at instanceof Date ? created_at : now,
+          creation: now,
+        },
+      },
+      { upsert: true },
+    );
+    return dedup_key
+      ? this.notifications.findOne({ org_id: orgId, dedup_key }, { projection: { _id: 0 } })
+      : this.getNotification(orgId, id);
+  }
+  async markNotificationRead(orgId, notificationId, read = true) {
+    const r = await this.notifications.updateOne(
+      { org_id: orgId, notification_id: notificationId },
+      { $set: { is_read: Boolean(read), read_at: read ? new Date() : null, modified: new Date() } },
+    );
+    if (!r.matchedCount) return null;
+    return this.getNotification(orgId, notificationId);
+  }
+  async markAllNotificationsRead(orgId, query = {}) {
+    const r = await this.notifications.updateMany(
+      { org_id: orgId, ...query, is_read: false },
+      { $set: { is_read: true, read_at: new Date(), modified: new Date() } },
+    );
+    return { updated: r.modifiedCount ?? 0 };
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
   // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), inward: new Map() }; this.seq = 0; }
   async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
@@ -227,6 +309,78 @@ export class MemoryRepository {
     return structuredClone(doc);
   }
   async deleteCalendarEntry(o, g, rt, p) { return { deleted: this.s.calendar.delete(`${o}|${g}|${rt}|${p}`) }; }
+
+  async getNotice(o, id) { return structuredClone(this.s.notices.get(`${o}|${id}`) ?? null); }
+  async listNotices(o, q = {}) {
+    return structuredClone(
+      [...this.s.notices.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => (a.due_date !== b.due_date ? (a.due_date < b.due_date ? -1 : 1) : (a.notice_id < b.notice_id ? -1 : a.notice_id > b.notice_id ? 1 : 0))),
+    );
+  }
+  async saveNotice(o, notice) {
+    const { _id, creation, modified, ...data } = notice;
+    const noticeId = data.notice_id || randomUUID();
+    const k = `${o}|${noticeId}`;
+    const prev = this.s.notices.get(k) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, ...structuredClone(data), org_id: o, notice_id: noticeId, modified: now };
+    this.s.notices.set(k, doc);
+    return structuredClone(doc);
+  }
+  async deleteNotice(o, id) { return { deleted: this.s.notices.delete(`${o}|${id}`) }; }
+
+  async getNotification(o, id) { return structuredClone(this.s.notifications.get(`${o}|${id}`) ?? null); }
+  async listNotifications(o, q = {}) {
+    return structuredClone(
+      [...this.s.notifications.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => {
+          const dt = new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+          if (dt !== 0) return dt;
+          return a.notification_id < b.notification_id ? 1 : a.notification_id > b.notification_id ? -1 : 0;
+        }),
+    );
+  }
+  async saveNotification(o, notif) {
+    const { _id, creation, modified, notification_id, is_read, read_at, created_at, dedup_key, ...data } = notif;
+    const existing = dedup_key
+      ? [...this.s.notifications.values()].find((r) => r.org_id === o && r.dedup_key === dedup_key)
+      : (notification_id ? this.s.notifications.get(`${o}|${notification_id}`) : null);
+    const id = existing?.notification_id || notification_id || randomUUID();
+    const now = new Date();
+    const doc = {
+      creation: existing?.creation || now,
+      created_at: existing?.created_at || (created_at instanceof Date ? created_at : now),
+      is_read: existing ? existing.is_read : Boolean(is_read),
+      read_at: existing ? existing.read_at : (read_at ?? null),
+      ...structuredClone(data),
+      ...(dedup_key ? { dedup_key } : existing?.dedup_key ? { dedup_key: existing.dedup_key } : {}),
+      org_id: o,
+      notification_id: id,
+      modified: now,
+    };
+    this.s.notifications.set(`${o}|${id}`, doc);
+    return structuredClone(doc);
+  }
+  async markNotificationRead(o, id, read = true) {
+    const existing = this.s.notifications.get(`${o}|${id}`);
+    if (!existing) return null;
+    const next = { ...existing, is_read: Boolean(read), read_at: read ? new Date() : null, modified: new Date() };
+    this.s.notifications.set(`${o}|${id}`, next);
+    return structuredClone(next);
+  }
+  async markAllNotificationsRead(o, q = {}) {
+    let updated = 0;
+    const now = new Date();
+    for (const [k, row] of this.s.notifications.entries()) {
+      if (row.org_id === o && this.#match(row, q) && !row.is_read) {
+        this.s.notifications.set(k, { ...row, is_read: true, read_at: now, modified: now });
+        updated += 1;
+      }
+    }
+    return { updated };
+  }
 
   #match(row, q) {
     return Object.entries(q).every(([k, v]) => {

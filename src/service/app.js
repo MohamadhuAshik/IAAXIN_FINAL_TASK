@@ -24,6 +24,8 @@ import { generateWithRetry } from './generation.js';
 import { searchHsn } from './hsn.js';
 import { assertNoSecrets, mapPortalGstinInfo, mergeEffectiveSettings, normalizeGstinRegistration } from './gstinRegistry.js';
 import { extendCalendarDueDate, generateCalendarForOrg, listCalendarWithSummary, updateCalendarStatus } from './calendar.js';
+import { createNotice, deleteNoticeById, getNoticeById, listNoticesWithSummary, updateNotice } from './notices.js';
+import { emitAlert, generateAllDueReminders, listNotificationsWithSummary, markAlertRead, markAllAlertsRead } from './notifications.js';
 import { exportGstr2b, exportGstr2a } from '../exports/gstr2Excel.js';
 import { exportGstr1Excel, storeShape } from '../exports/gstr1Excel.js';
 import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gstr1BooksReconcileExcel.js';
@@ -81,7 +83,7 @@ export function periodRange(period) {
  */
 export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => new Date() }) {
   const r = express.Router();
-  r.use(express.json({ limit: '5mb' }));
+  r.use(express.json({ limit: '10mb' }));
   r.use((req, _res, next) => (req.orgId ? next() : next(new GstValidationError('NO_TENANT', 'Missing tenant (req.orgId) — mount behind NDE auth'))));
 
   const settingsOf = async (orgId, gstin) => {
@@ -204,6 +206,59 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
       filedOn,
       ackNum,
       today: now(),
+    }));
+  }));
+
+  // ---------- GST Notices Register (Phase 1, Build Plan #10) ----------
+  r.get('/notices', ah(async (req, res) => {
+    res.json(await listNoticesWithSummary(repo, req.orgId, req.query, now()));
+  }));
+
+  r.post('/notices', ah(async (req, res) => {
+    res.status(201).json(await createNotice(repo, req.orgId, req.body || {}, { today: now() }));
+  }));
+
+  r.get('/notices/:noticeId', ah(async (req, res) => {
+    res.json(await getNoticeById(repo, req.orgId, req.params.noticeId, now()));
+  }));
+
+  r.patch('/notices/:noticeId', ah(async (req, res) => {
+    res.json(await updateNotice(repo, req.orgId, req.params.noticeId, req.body || {}, { today: now() }));
+  }));
+
+  r.delete('/notices/:noticeId', ah(async (req, res) => {
+    res.json(await deleteNoticeById(repo, req.orgId, req.params.noticeId));
+  }));
+
+  // ---------- Alerts & Notifications (Phase 1, Build Plan #11) ----------
+  r.get('/notifications', ah(async (req, res) => {
+    res.json(await listNotificationsWithSummary(repo, req.orgId, req.query));
+  }));
+
+  r.post('/notifications', ah(async (req, res) => {
+    res.status(201).json(await emitAlert(repo, req.orgId, req.body || {}));
+  }));
+
+  r.post('/notifications/read-all', ah(async (req, res) => {
+    res.json(await markAllAlertsRead(repo, req.orgId, req.body || {}));
+  }));
+
+  r.patch('/notifications/:notificationId/read', ah(async (req, res) => {
+    const read = req.body?.read !== undefined ? Boolean(req.body.read) : true;
+    res.json(await markAlertRead(repo, req.orgId, req.params.notificationId, read));
+  }));
+
+  r.post('/notifications/run-reminders', ah(async (req, res) => {
+    const { calendar_days_ahead: calDays, notice_days_ahead: noticeDays } = req.body || {};
+    console.log("req.body()", req.body)
+    console.log("req.body()", req.orgId)
+
+    res.json(await generateAllDueReminders({
+      repo,
+      orgIds: [req.orgId],
+      today: now(),
+      ...(calDays !== undefined ? { calendarDaysAhead: Number(calDays) } : {}),
+      ...(noticeDays !== undefined ? { noticeDaysAhead: Number(noticeDays) } : {}),
     }));
   }));
 

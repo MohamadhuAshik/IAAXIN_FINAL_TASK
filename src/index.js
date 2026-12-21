@@ -49,3 +49,5 @@ export { ensureCollections, COLLECTIONS, validatorFor } from './service/collecti
 export { seedHsnCodes, searchHsn } from './service/hsn.js';
 export { normalizeGstinRegistration, mergeEffectiveSettings, mapPortalGstinInfo } from './service/gstinRegistry.js';
 export { computeStatutorySchedule, generateCalendarForOrg, listCalendarWithSummary, extendCalendarDueDate, updateCalendarStatus, runDueDateReminders } from './service/calendar.js';
+export { NOTICE_TYPES, NOTICE_STATUSES, createNotice, updateNotice, getNoticeById, deleteNoticeById, listNoticesWithSummary } from './service/notices.js';
+export { NOTIFICATION_CATEGORIES, NOTIFICATION_SEVERITIES, emitAlert, listNotificationsWithSummary, markAlertRead, markAllAlertsRead, buildBooksMismatchNotifyHook, generateAllDueReminders } from './service/notifications.js';

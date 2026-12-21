@@ -13,8 +13,8 @@ import {
 } from '@nde/gst-core';
 
 const app = express();
-app.use(express.json());
-app.use(cors())
+app.use(express.json({ limit: '10mb' }));
+app.use(cors());
 
 const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';

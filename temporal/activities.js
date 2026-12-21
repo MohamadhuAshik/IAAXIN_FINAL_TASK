@@ -4,14 +4,23 @@
  */
 import { runNightlyBooksCheck } from '../src/jobs/nightly.js';
 import { retryPendingGenerations } from '../src/service/generation.js';
-import { runDueDateReminders } from '../src/service/calendar.js';
+import { buildBooksMismatchNotifyHook, generateAllDueReminders } from '../src/service/notifications.js';
 import { completeQueuedReturn, completeQueuedIms, gstr1UploadStatus, checkImsUpload } from '../src/returns/portalFlows.js';
 
-/** @param {{repo, gstinsOf, ledgerSource, notify, returnsApiFor}} deps */
+/** @param {{repo, gstinsOf, ledgerSource, notify, sendEmail, returnsApiFor}} deps */
 export const createActivities = (deps) => ({
-  nightlyBooksCheck: (orgIds) => runNightlyBooksCheck({ ...deps, orgIds }),
+  nightlyBooksCheck: (orgIds) => runNightlyBooksCheck({
+    ...deps,
+    orgIds,
+    notify: deps.notify || buildBooksMismatchNotifyHook({ repo: deps.repo, sendEmail: deps.sendEmail }),
+  }),
   retryPendingGenerations: (orgIds) => retryPendingGenerations({ repo: deps.repo, portalFor: deps.portalFor, orgIds }),
-  dueDateReminders: (orgIds) => runDueDateReminders({ repo: deps.repo, orgIds, notify: deps.notify }),
+  dueDateReminders: (orgIds) => generateAllDueReminders({
+    repo: deps.repo,
+    orgIds,
+    sendEmail: deps.sendEmail,
+    notify: deps.notify,
+  }),
   completeQueuedReturn: async ({ orgId, gstin, type, period, token }) => completeQueuedReturn(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, type, period, token }),
   completeQueuedIms: async ({ orgId, gstin, token }) => completeQueuedIms(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, token }),
   gstr1UploadStatus: async ({ orgId, gstin, period }) => gstr1UploadStatus(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, period }),

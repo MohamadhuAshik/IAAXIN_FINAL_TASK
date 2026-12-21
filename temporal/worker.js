@@ -29,4 +29,11 @@ export async function ensureNightlySchedule({ address, namespace = 'default', or
       action: { type: 'startWorkflow', workflowType: 'gstRetryGenerations', taskQueue: 'gst', args: [orgIds] },
     });
   } catch (e) { if (!/already/i.test(e.message)) throw e; }
+  try {
+    await client.schedule.create({
+      scheduleId: 'gst-due-date-reminders',
+      spec: { cronExpressions: ['0 9 * * *'], timezone: 'Asia/Kolkata' },
+      action: { type: 'startWorkflow', workflowType: 'gstDueDateReminders', taskQueue: 'gst', args: [orgIds] },
+    });
+  } catch (e) { if (!/already/i.test(e.message)) throw e; }
 }

@@ -13,7 +13,7 @@
   },
   "license": "GPL-3.0-only",
   "scripts": {
-    "test": "node --test test/*.test.js && GST_TEST_REPO=mongo node --test test/service.test.js test/reconcile-service.test.js test/gstr3b-reports.test.js test/portal-flows.test.js",
+    "test": "node --test test/*.test.js && GST_TEST_REPO=mongo node --test test/service.test.js test/reconcile-service.test.js test/gstr3b-reports.test.js test/portal-flows.test.js test/gstin-registry.test.js test/calendar.test.js test/notices-notifications.test.js",
     "seed:hsn": "node scripts/seed-hsn.js",
     "ensure:collections": "node scripts/ensure-collections.js"
   },
@@ -26,6 +26,9 @@
     }
   },
   "dependencies": {
+    "@temporalio/client": "^1.28.0",
+    "@temporalio/worker": "^1.28.0",
+    "@temporalio/workflow": "^1.28.0",
     "ajv": "8.17.1",
     "ajv-formats": "3.0.1",
     "cors": "^2.8.6",
@@ -36,5 +39,10 @@
   },
   "devDependencies": {
     "mongodb": "^6.12.0"
+  },
+  "allowScripts": {
+    "@swc/core@1.16.32": true,
+    "protobufjs@7.6.6": true,
+    "protobufjs@8.8.1": true
   }
 }
