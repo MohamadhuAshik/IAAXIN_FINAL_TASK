@@ -15,7 +15,8 @@
   "scripts": {
     "test": "node --test test/*.test.js && GST_TEST_REPO=mongo node --test test/service.test.js test/reconcile-service.test.js test/gstr3b-reports.test.js test/portal-flows.test.js test/gstin-registry.test.js test/calendar.test.js test/notices-notifications.test.js",
     "seed:hsn": "node scripts/seed-hsn.js",
-    "ensure:collections": "node scripts/ensure-collections.js"
+    "ensure:collections": "node scripts/ensure-collections.js",
+    "worker": "node temporal/start-worker.js"
   },
   "peerDependencies": {
     "mongodb": ">=6"

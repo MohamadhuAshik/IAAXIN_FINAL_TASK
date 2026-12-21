@@ -132,7 +132,7 @@ export async function generateAllDueReminders({
   notify,
 } = {}) {
   const todayIso = toIsoDate(today);
-  console.log("todayIso", todayIso)
+  // console.log("todayIso", todayIso)
   const results = [];
   let totalCalendarAlerts = 0;
   let totalNoticeAlerts = 0;
