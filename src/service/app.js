@@ -26,6 +26,7 @@ import { assertNoSecrets, mapPortalGstinInfo, mergeEffectiveSettings, normalizeG
 import { extendCalendarDueDate, generateCalendarForOrg, listCalendarWithSummary, updateCalendarStatus } from './calendar.js';
 import { createNotice, deleteNoticeById, getNoticeById, listNoticesWithSummary, updateNotice } from './notices.js';
 import { emitAlert, generateAllDueReminders, listNotificationsWithSummary, markAlertRead, markAllAlertsRead } from './notifications.js';
+import { getReturnHistoryDetail, listReturnHistory } from './returnHistory.js';
 import { exportGstr2b, exportGstr2a } from '../exports/gstr2Excel.js';
 import { exportGstr1Excel, storeShape } from '../exports/gstr1Excel.js';
 import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gstr1BooksReconcileExcel.js';
@@ -371,6 +372,10 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
   }));
 
   // ---------- Returns ----------
+  r.get('/returns', ah(async (req, res) => {
+    res.json(await listReturnHistory(repo, req.orgId, req.query));
+  }));
+
   const gstr1 = ah(async (req, res) => {
     const { gstin, period } = req.query;
     validateGstin(gstin, { label: 'GSTIN' });
@@ -412,6 +417,14 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
     res.json({ gstin, period, filing_status: status });
   }));
   r.post('/returns/gstr3b', gstr3b);
+
+  r.get('/returns/:returnType/:gstin/:period', ah(async (req, res) => {
+    res.json(await getReturnHistoryDetail(repo, req.orgId, {
+      returnType: req.params.returnType,
+      gstin: req.params.gstin,
+      period: req.params.period,
+    }));
+  }));
 
   // ---------- Reports ----------
   const reportArgs = (q) => { validateGstin(q.gstin, { label: 'GSTIN' }); return { companyGstin: q.gstin, fromDate: q.from_date, toDate: q.to_date }; };

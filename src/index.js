@@ -51,3 +51,4 @@ export { normalizeGstinRegistration, mergeEffectiveSettings, mapPortalGstinInfo 
 export { computeStatutorySchedule, generateCalendarForOrg, listCalendarWithSummary, extendCalendarDueDate, updateCalendarStatus, runDueDateReminders } from './service/calendar.js';
 export { NOTICE_TYPES, NOTICE_STATUSES, createNotice, updateNotice, getNoticeById, deleteNoticeById, listNoticesWithSummary } from './service/notices.js';
 export { NOTIFICATION_CATEGORIES, NOTIFICATION_SEVERITIES, emitAlert, listNotificationsWithSummary, markAlertRead, markAllAlertsRead, buildBooksMismatchNotifyHook, generateAllDueReminders } from './service/notifications.js';
+export { RETURN_LOG_TYPES, normalizeReturnStatus, summarizeReturnEntry, listReturnHistory, getReturnHistoryDetail } from './service/returnHistory.js';
