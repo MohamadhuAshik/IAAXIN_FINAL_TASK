@@ -152,6 +152,28 @@ export const COLLECTIONS = {
       modified: date,
     },
   },
+  gst_challans: {
+    required: ['org_id', 'challan_id', 'gstin', 'cpin', 'status'],
+    properties: {
+      org_id: tenant,
+      challan_id: str,
+      gstin: { bsonType: 'string', minLength: 15, maxLength: 15 },
+      period: strOrNull,
+      cpin: str,
+      cin: strOrNull,
+      reason: { enum: ['Monthly Payment', 'On Demand', 'QRMP', 'Notice / SCN', 'Other'] },
+      payment_mode: { enum: ['E-Payment', 'NEFT / RTGS', 'Over the Counter'] },
+      bank_name: strOrNull,
+      bank_ref_no: strOrNull,
+      cpin_date: { bsonType: 'string', pattern: ISO_DATE },
+      cpin_expiry_date: { bsonType: 'string', pattern: ISO_DATE },
+      paid_on: strOrNull,
+      status: { enum: ['Generated', 'Paid', 'Expired', 'Cancelled'] },
+      total_amount: { bsonType: ['int', 'long', 'double', 'decimal'] },
+      creation: date,
+      modified: date,
+    },
+  },
 };
 
 export const validatorFor = (name) => ({ $jsonSchema: { bsonType: 'object', ...COLLECTIONS[name] } });

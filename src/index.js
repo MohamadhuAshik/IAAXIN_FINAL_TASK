@@ -69,3 +69,26 @@ export {
   listMonthEndRuns,
   getMonthEndRun,
 } from './service/monthEnd.js';
+export {
+  CHALLAN_REASONS,
+  PAYMENT_MODES,
+  CHALLAN_STATUSES,
+  MAJOR_HEADS,
+  MINOR_HEADS,
+  normalizeBreakup,
+  decorateChallan,
+  createChallan,
+  payChallan,
+  updateChallan,
+  getChallanById,
+  deleteChallanById,
+  listChallansWithSummary,
+} from './service/challans.js';
+export {
+  DUPLICATE_MATCH_TYPES,
+  DUPLICATE_RESOLUTIONS,
+  normalizeBillForDuplicate,
+  scanDuplicatePurchases,
+  resolveDuplicatePurchase,
+  runNightlyDuplicateScan,
+} from './reconcile/duplicates.js';

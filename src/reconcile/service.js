@@ -37,8 +37,11 @@ export function purchaseRow(d) {
   const sum = (f) => money(pySum(items.map((it) => it[f] || 0)));
   const row = {
     name: d.name, doctype: 'Purchase Invoice', supplier_gstin: d.billing_address?.gstin || null, company_gstin: d.company_gstin,
-    bill_no: d.bill_no || null, place_of_supply: d.place_of_supply, is_reverse_charge: d.is_reverse_charge ? 1 : 0,
-    itc_classification: d.itc_classification || null, is_return: d.is_return ? 1 : 0,
+    bill_no: d.bill_no || null,
+    place_of_supply: d.place_of_supply,
+    is_reverse_charge: d.is_reverse_charge ? 1 : 0,
+    itc_classification: d.itc_classification || null,
+    is_return: d.is_return ? 1 : 0,
     taxable_value: sum('base_taxable_value'),
     bill_date: d.is_return ? d.posting_date : (d.bill_date || d.posting_date),
     posting_date: d.posting_date, fiscal_year: d.fiscal_year,
@@ -67,8 +70,10 @@ export function billOfEntryRow(d) {
 
 /** ISDInvoice.get_fields: ITC distributed by an ISD (no taxable value / place of supply) */
 export function isdInvoiceRow(d) {
-  const row = { name: d.name, doctype: 'ISD Recipient Invoice', bill_no: d.isd_invoice_no, supplier_gstin: d.isd_gstin, company_gstin: d.company_gstin,
-    bill_date: d.posting_date, posting_date: d.posting_date, place_of_supply: null, taxable_value: 0, is_reverse_charge: 0, is_return: d.is_credit_note ? 1 : 0 };
+  const row = {
+    name: d.name, doctype: 'ISD Recipient Invoice', bill_no: d.isd_invoice_no, supplier_gstin: d.isd_gstin, company_gstin: d.company_gstin,
+    bill_date: d.posting_date, posting_date: d.posting_date, place_of_supply: null, taxable_value: 0, is_reverse_charge: 0, is_return: d.is_credit_note ? 1 : 0
+  };
   for (const t of GST_TAX_TYPES) row[t] = pySum(d.items.map((it) => it[`distributed_${t}`] || 0));
   row.fy = getFy(row.bill_date);
   return row;
@@ -128,7 +133,7 @@ export async function runReconciliation(repo, orgId, { companyGstin, fromDate, t
     const matches = reconcileCategory(category,
       (isReturn) => (['ISD', 'ISDA'].includes(category) ? isdRows.filter((r) => r.is_return === isReturn && !all.some((m) => m.purchase === r.name)).map((r) => ({ ...r }))
         : importCat ? boeRows.filter((b) => (category === 'IMPGSEZ') === (boeByName.get(b.name).gst_category === 'SEZ') && !all.some((m) => m.purchase === b.name)).map((b) => ({ ...b })) : purchaseRows.filter((p) => p.is_return === isReturn && gstCats.includes(docByName.get(p.name).gst_category)
-        && !all.some((m) => m.purchase === p.name)).map((p) => ({ ...p }))),
+          && !all.some((m) => m.purchase === p.name)).map((p) => ({ ...p }))),
       (docType) => supplies.filter((s) => [category, amended || null].includes(s.classification) && (!docType || s.doc_type === docType)
         && !all.some((m) => m.supply === s._key)).map(supplyRow));
     all.push(...matches);
@@ -158,14 +163,18 @@ export async function getReconciliationData(repo, orgId, opts) {
     const p = s.link_doctype === 'Purchase Invoice' ? purchases.get(s.link_name) : null;
     if (p) linked.add(p.name);
     const diff = p ? Object.fromEntries(AMOUNT_FIELDS.map((f) => [f, money((p[f] ?? 0) - (sr[f] ?? 0))])) : null;
-    rows.push({ inward_supply: s._key, purchase_invoice: p?.name ?? null, match_status: s.match_status || MatchStatus.ONLY_IN_2A_2B,
+    rows.push({
+      inward_supply: s._key, purchase_invoice: p?.name ?? null, match_status: s.match_status || MatchStatus.ONLY_IN_2A_2B,
       action: s.action || 'No Action', classification: s.classification, supplier_gstin: s.supplier_gstin, bill_no: s.bill_no,
-      bill_date: sr.bill_date, inward: sr, books: p ?? null, differences: diff });
+      bill_date: sr.bill_date, inward: sr, books: p ?? null, differences: diff
+    });
   }
   for (const p of purchases.values()) {
     if (linked.has(p.name) || p.bill_date < fromDate || p.posting_date > toDate) continue;
-    rows.push({ inward_supply: null, purchase_invoice: p.name, match_status: MatchStatus.ONLY_IN_BOOKS, action: docByAction(docs, p.name),
-      supplier_gstin: p.supplier_gstin, bill_no: p.bill_no, bill_date: p.bill_date, books: p, inward: null, differences: null });
+    rows.push({
+      inward_supply: null, purchase_invoice: p.name, match_status: MatchStatus.ONLY_IN_BOOKS, action: docByAction(docs, p.name),
+      supplier_gstin: p.supplier_gstin, bill_no: p.bill_no, bill_date: p.bill_date, books: p, inward: null, differences: null
+    });
   }
   return rows;
 }

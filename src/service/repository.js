@@ -33,6 +33,7 @@ export class MongoRepository {
     this.notices = db.collection('gst_notices');
     this.notifications = db.collection('notifications');
     this.approvals = db.collection('gst_approvals');
+    this.challans = db.collection('gst_challans');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -66,6 +67,11 @@ export class MongoRepository {
     await this.approvals.createIndexes([
       { key: { org_id: 1, gstin: 1, period: 1 }, unique: true, name: 'approval_unique' },
       { key: { org_id: 1, status: 1, modified: -1 }, name: 'approval_status' },
+    ]);
+    await this.challans.createIndexes([
+      { key: { org_id: 1, challan_id: 1 }, unique: true, name: 'challan_unique' },
+      { key: { org_id: 1, cpin: 1 }, unique: true, name: 'challan_cpin_unique' },
+      { key: { org_id: 1, gstin: 1, period: 1, status: 1 }, name: 'challan_gstin_period' },
     ]);
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
@@ -267,12 +273,34 @@ export class MongoRepository {
     const r = await this.approvals.deleteOne({ org_id: orgId, gstin, period });
     return { deleted: r.deletedCount > 0 };
   }
+
+  // ---- GST PMT-06 Challans ----
+  async getChallan(orgId, challanId) {
+    return this.challans.findOne({ org_id: orgId, challan_id: challanId }, { projection: { _id: 0 } });
+  }
+  async listChallans(orgId, query = {}) {
+    return this.challans.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ cpin_date: -1, challan_id: -1 }).toArray();
+  }
+  async saveChallan(orgId, challan) {
+    const { _id, creation, modified, ...data } = challan;
+    const challanId = data.challan_id || randomUUID();
+    await this.challans.updateOne(
+      { org_id: orgId, challan_id: challanId },
+      { $set: { ...data, org_id: orgId, challan_id: challanId, modified: new Date() }, $setOnInsert: { creation: new Date() } },
+      { upsert: true },
+    );
+    return this.getChallan(orgId, challanId);
+  }
+  async deleteChallan(orgId, challanId) {
+    const r = await this.challans.deleteOne({ org_id: orgId, challan_id: challanId });
+    return { deleted: r.deletedCount > 0 };
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
   // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), challans: new Map(), inward: new Map() }; this.seq = 0; }
   async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
@@ -429,6 +457,30 @@ export class MemoryRepository {
   }
   async deleteApproval(o, gstin, period) {
     return { deleted: this.s.approvals.delete(`${o}|${gstin}|${period}`) };
+  }
+
+  async getChallan(o, id) {
+    return structuredClone(this.s.challans.get(`${o}|${id}`) ?? null);
+  }
+  async listChallans(o, q = {}) {
+    return structuredClone(
+      [...this.s.challans.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => (b.cpin_date !== a.cpin_date ? (b.cpin_date < a.cpin_date ? -1 : 1) : (b.challan_id < a.challan_id ? -1 : b.challan_id > a.challan_id ? 1 : 0))),
+    );
+  }
+  async saveChallan(o, challan) {
+    const { _id, creation, modified, ...data } = challan;
+    const challanId = data.challan_id || randomUUID();
+    const k = `${o}|${challanId}`;
+    const prev = this.s.challans.get(k) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, ...structuredClone(data), org_id: o, challan_id: challanId, modified: now };
+    this.s.challans.set(k, doc);
+    return structuredClone(doc);
+  }
+  async deleteChallan(o, id) {
+    return { deleted: this.s.challans.delete(`${o}|${id}`) };
   }
 
   #match(row, q) {

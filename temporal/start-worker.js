@@ -21,6 +21,7 @@ const TEMPORAL_NAMESPACE = process.env.TEMPORAL_NAMESPACE || 'default';
 const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '0 9 * * *';
 const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '30 1 * * *';
 const MONTH_END_CRON = process.env.MONTH_END_CRON || '0 10 1 * *';
+const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '0 9 * * *';
 const TRIGGER_NOW = process.env.TEMPORAL_TRIGGER_NOW === 'true';
 
 async function resolveOrgIds(db) {
@@ -77,6 +78,7 @@ async function main() {
     reminderCron: REMINDER_CRON,
     booksCheckCron: BOOKS_CHECK_CRON,
     monthEndCron: MONTH_END_CRON,
+    duplicateScanCron: DUPLICATE_SCAN_CRON,
     triggerRemindersNow: TRIGGER_NOW,
   });
 

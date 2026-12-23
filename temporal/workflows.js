@@ -126,3 +126,8 @@ export async function monthEndClose(params) {
 export async function gstMonthEndPrepare(orgIds) {
   return a.prepareMonthlyClosesForOrgs(orgIds);
 }
+
+/** Nightly schedule: scan purchase invoices for duplicates across orgIds. */
+export async function duplicateScan(orgIds) {
+  return a.scanDuplicatesActivity(orgIds);
+}

@@ -16,6 +16,7 @@ import {
   stepFinalize,
   runMonthEndPreparePhase,
 } from '../src/service/monthEnd.js';
+import { runNightlyDuplicateScan } from '../src/reconcile/duplicates.js';
 import { completeQueuedReturn, completeQueuedIms, gstr1UploadStatus, checkImsUpload } from '../src/returns/portalFlows.js';
 
 function previousPeriodMMYYYY(now = new Date()) {
@@ -108,6 +109,10 @@ export const createActivities = (deps) => (
         }
       }
       return results;
+    },
+    scanDuplicatesActivity: async (orgIds) => {
+      console.log(`[Temporal Activity] scanDuplicates started for orgIds=${JSON.stringify(orgIds)}`);
+      return runNightlyDuplicateScan({ repo: deps.repo, orgIds });
     },
     completeQueuedReturn: async ({ orgId, gstin, type, period, token }) => completeQueuedReturn(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, type, period, token }),
     completeQueuedIms: async ({ orgId, gstin, token }) => completeQueuedIms(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, token }),

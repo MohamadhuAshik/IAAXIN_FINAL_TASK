@@ -38,6 +38,14 @@ import {
   stepFinalize,
   stepPortalOtp,
 } from './monthEnd.js';
+import {
+  createChallan,
+  deleteChallanById,
+  getChallanById,
+  listChallansWithSummary,
+  payChallan,
+  updateChallan,
+} from './challans.js';
 import { exportGstr2b, exportGstr2a } from '../exports/gstr2Excel.js';
 import { exportGstr1Excel, storeShape } from '../exports/gstr1Excel.js';
 import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gstr1BooksReconcileExcel.js';
@@ -55,6 +63,7 @@ import { runBooksCheck, assertBooksInSync } from '../reports/booksCheck.js';
 import { importIms, updateImsAction, getImsUploadData, markImsUploaded } from '../ims/ims.js';
 import { runReconciliation, getReconciliationData, linkDocuments, unlinkDocuments, applyAction } from '../reconcile/service.js';
 import { reconcileGstr1Vs3b } from '../reconcile/gstr1Vs3b.js';
+import { resolveDuplicatePurchase, scanDuplicatePurchases } from '../reconcile/duplicates.js';
 
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -497,6 +506,42 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     }));
   }));
 
+  r.get('/reconciliation/duplicates', ah(async (req, res) => {
+    const q = req.query;
+    res.json(await scanDuplicatePurchases(repo, req.orgId, {
+      gstin: q.gstin,
+      from_date: q.from_date,
+      to_date: q.to_date,
+      fiscal_year: q.fiscal_year,
+      min_score: q.min_score !== undefined ? Number(q.min_score) : undefined,
+      include_ignored: q.include_ignored === 'true',
+      emit_alerts: q.emit_alerts === 'true',
+    }));
+  }));
+
+  r.post('/reconciliation/duplicates/scan', ah(async (req, res) => {
+    const b = req.body || {};
+    res.json(await scanDuplicatePurchases(repo, req.orgId, {
+      gstin: b.gstin,
+      from_date: b.from_date,
+      to_date: b.to_date,
+      fiscal_year: b.fiscal_year,
+      min_score: b.min_score !== undefined ? Number(b.min_score) : undefined,
+      include_ignored: Boolean(b.include_ignored),
+      emit_alerts: b.emit_alerts !== false,
+    }));
+  }));
+
+  r.post('/reconciliation/duplicates/resolve', ah(async (req, res) => {
+    const b = req.body || {};
+    res.json(await resolveDuplicatePurchase(repo, req.orgId, {
+      name: b.name,
+      fiscal_year: b.fiscal_year,
+      status: b.status,
+      note: b.note,
+    }));
+  }));
+
   // ---------- Month-End Close Workflow (Phase 5) ----------
   r.get('/month-end', ah(async (req, res) => {
     res.json(await listMonthEndRuns(repo, req.orgId, req.query));
@@ -673,6 +718,32 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     });
     if (fileRes.paused) return res.json(fileRes.doc);
     return res.json(await stepFinalize(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period, today: now() }));
+  }));
+
+  // ---------- GST PMT-06 Challans (Build Plan #37) ----------
+  r.get('/challans', ah(async (req, res) => {
+    res.json(await listChallansWithSummary(repo, req.orgId, req.query, now()));
+  }));
+
+  r.get('/challans/:challanId', ah(async (req, res) => {
+    res.json(await getChallanById(repo, req.orgId, req.params.challanId, now()));
+  }));
+
+  r.post('/challans', ah(async (req, res) => {
+    res.status(201).json(await createChallan(repo, req.orgId, req.body || {}, now()));
+  }));
+
+  r.post('/challans/:challanId/pay', ah(async (req, res) => {
+    res.json(await payChallan(repo, req.orgId, req.params.challanId, req.body || {}, now()));
+  }));
+
+  r.patch('/challans/:challanId', ah(async (req, res) => {
+    res.json(await updateChallan(repo, req.orgId, req.params.challanId, req.body || {}, now()));
+  }));
+
+  r.delete('/challans/:challanId', ah(async (req, res) => {
+    await getChallanById(repo, req.orgId, req.params.challanId, now());
+    res.json(await deleteChallanById(repo, req.orgId, req.params.challanId));
   }));
 
   // ---------- IMS (Invoice Management System) ----------
