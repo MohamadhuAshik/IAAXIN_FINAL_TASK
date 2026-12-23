@@ -32,6 +32,7 @@ export class MongoRepository {
     this.calendar = db.collection('gst_calendar');
     this.notices = db.collection('gst_notices');
     this.notifications = db.collection('notifications');
+    this.approvals = db.collection('gst_approvals');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -61,6 +62,10 @@ export class MongoRepository {
       { key: { org_id: 1, notification_id: 1 }, unique: true, name: 'notif_unique' },
       { key: { org_id: 1, dedup_key: 1 }, unique: true, partialFilterExpression: { dedup_key: { $type: 'string' } }, name: 'notif_dedup_unique' },
       { key: { org_id: 1, is_read: 1, created_at: -1 }, name: 'notif_unread' },
+    ]);
+    await this.approvals.createIndexes([
+      { key: { org_id: 1, gstin: 1, period: 1 }, unique: true, name: 'approval_unique' },
+      { key: { org_id: 1, status: 1, modified: -1 }, name: 'approval_status' },
     ]);
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
@@ -241,12 +246,33 @@ export class MongoRepository {
     );
     return { updated: r.modifiedCount ?? 0 };
   }
+
+  // ---- Month-End Approvals ----
+  async getApproval(orgId, gstin, period) {
+    return this.approvals.findOne({ org_id: orgId, gstin, period }, { projection: { _id: 0 } });
+  }
+  async listApprovals(orgId, query = {}) {
+    return this.approvals.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ modified: -1, period: -1 }).toArray();
+  }
+  async saveApproval(orgId, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    await this.approvals.updateOne(
+      { org_id: orgId, gstin: data.gstin, period: data.period },
+      { $set: { ...data, org_id: orgId, modified: new Date() }, $setOnInsert: { creation: new Date() } },
+      { upsert: true },
+    );
+    return this.getApproval(orgId, data.gstin, data.period);
+  }
+  async deleteApproval(orgId, gstin, period) {
+    const r = await this.approvals.deleteOne({ org_id: orgId, gstin, period });
+    return { deleted: r.deletedCount > 0 };
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
   // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), inward: new Map() }; this.seq = 0; }
   async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
@@ -380,6 +406,29 @@ export class MemoryRepository {
       }
     }
     return { updated };
+  }
+
+  async getApproval(o, gstin, period) {
+    return structuredClone(this.s.approvals.get(`${o}|${gstin}|${period}`) ?? null);
+  }
+  async listApprovals(o, q = {}) {
+    return structuredClone(
+      [...this.s.approvals.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => new Date(b.modified).getTime() - new Date(a.modified).getTime()),
+    );
+  }
+  async saveApproval(o, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    const k = `${o}|${data.gstin}|${data.period}`;
+    const prev = this.s.approvals.get(k) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, ...structuredClone(data), org_id: o, modified: now };
+    this.s.approvals.set(k, doc);
+    return structuredClone(doc);
+  }
+  async deleteApproval(o, gstin, period) {
+    return { deleted: this.s.approvals.delete(`${o}|${gstin}|${period}`) };
   }
 
   #match(row, q) {

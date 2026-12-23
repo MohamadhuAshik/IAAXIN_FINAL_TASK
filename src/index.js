@@ -52,3 +52,20 @@ export { computeStatutorySchedule, generateCalendarForOrg, listCalendarWithSumma
 export { NOTICE_TYPES, NOTICE_STATUSES, createNotice, updateNotice, getNoticeById, deleteNoticeById, listNoticesWithSummary } from './service/notices.js';
 export { NOTIFICATION_CATEGORIES, NOTIFICATION_SEVERITIES, emitAlert, listNotificationsWithSummary, markAlertRead, markAllAlertsRead, buildBooksMismatchNotifyHook, generateAllDueReminders } from './service/notifications.js';
 export { RETURN_LOG_TYPES, normalizeReturnStatus, summarizeReturnEntry, listReturnHistory, getReturnHistoryDetail } from './service/returnHistory.js';
+export { reconcileGstr1Vs3b } from './reconcile/gstr1Vs3b.js';
+export {
+  MONTH_END_STEPS,
+  MONTH_END_STATUSES,
+  initMonthEndRun,
+  stepBooksCheck,
+  stepRecon2b,
+  stepPrepareDrafts,
+  recordApprovalDecision,
+  stepPortalOtp,
+  stepFileReturns,
+  stepFinalize,
+  runMonthEndPreparePhase,
+  runMonthEndPostApprovalPhase,
+  listMonthEndRuns,
+  getMonthEndRun,
+} from './service/monthEnd.js';

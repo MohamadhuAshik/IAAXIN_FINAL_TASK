@@ -116,7 +116,7 @@ export const COLLECTIONS = {
       org_id: tenant,
       notification_id: str,
       dedup_key: strOrNull,
-      category: { enum: ['calendar_due', 'notice_due', 'books_mismatch', 'einvoice_failed', 'general'] },
+      category: { enum: ['calendar_due', 'notice_due', 'books_mismatch', 'einvoice_failed', 'month_end', 'general'] },
       severity: { enum: ['info', 'warning', 'critical'] },
       title: str,
       message: str,
@@ -131,6 +131,27 @@ export const COLLECTIONS = {
     },
   },
   gst_hsn_code: { required: ['hsn_code'], properties: { hsn_code: str, description: strOrNull } },
+  gst_approvals: {
+    required: ['org_id', 'gstin', 'period', 'status'],
+    properties: {
+      org_id: tenant,
+      gstin: { bsonType: 'string', minLength: 15, maxLength: 15 },
+      period: { bsonType: 'string', pattern: '^\\d{6}$' },
+      workflow_id: strOrNull,
+      step: str,
+      status: { enum: ['Running', 'Pending', 'Approved', 'Rejected', 'OtpRequired', 'EvcRequired', 'Completed', 'Failed'] },
+      requested_by: strOrNull,
+      approver: strOrNull,
+      decision_comment: strOrNull,
+      decided_at: strOrNull,
+      started_at: strOrNull,
+      completed_at: strOrNull,
+      gstr1_ack_num: strOrNull,
+      gstr3b_ack_num: strOrNull,
+      creation: date,
+      modified: date,
+    },
+  },
 };
 
 export const validatorFor = (name) => ({ $jsonSchema: { bsonType: 'object', ...COLLECTIONS[name] } });

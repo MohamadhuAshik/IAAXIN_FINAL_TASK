@@ -20,6 +20,23 @@ const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
 const MONGODB_DB = process.env.MONGODB_DB || 'ndedb';
 
+async function buildTemporalClientFor() {
+  let cachedClient = null;
+  const address = process.env.TEMPORAL_ADDRESS || 'localhost:7233';
+  const namespace = process.env.TEMPORAL_NAMESPACE || 'default';
+  return async () => {
+    if (cachedClient) return cachedClient;
+    try {
+      const { Connection, Client } = await import('@temporalio/client');
+      const connection = await Connection.connect({ address, connectTimeout: '2 seconds' });
+      cachedClient = new Client({ connection, namespace });
+      return cachedClient;
+    } catch {
+      return null;
+    }
+  };
+}
+
 // Temporary authentication for local testing only
 function testAuth(req, res, next) {
   // req.orgId = 'test-org-001';
@@ -87,6 +104,7 @@ async function startServer() {
     await repo.ensureIndexes();
 
     const portalFor = await buildPortalFor(repo);
+    const temporalClientFor = await buildTemporalClientFor();
     console.log('MongoDB connected successfully');
     console.log('GST Repository initialized successfully');
 
@@ -102,7 +120,7 @@ async function startServer() {
     app.use(
       '/gst/v1',
       testAuth,
-      createGstRouter({ repo, portalFor }),
+      createGstRouter({ repo, portalFor, temporalClientFor }),
     );
 
     app.listen(PORT, () => {

@@ -9,7 +9,7 @@ import { validateGstin } from '../gstin.js';
 import { listCalendarWithSummary, toIsoDate } from './calendar.js';
 import { CLOSED_NOTICE_STATUSES, decorateNotice } from './notices.js';
 
-export const NOTIFICATION_CATEGORIES = ['calendar_due', 'notice_due', 'books_mismatch', 'einvoice_failed', 'general'];
+export const NOTIFICATION_CATEGORIES = ['calendar_due', 'notice_due', 'books_mismatch', 'einvoice_failed', 'month_end', 'general'];
 export const NOTIFICATION_SEVERITIES = ['info', 'warning', 'critical'];
 
 /** Create or idempotently update an alert in `notifications`, optionally dispatching via `sendEmail`. */

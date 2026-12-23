@@ -13,9 +13,10 @@
   },
   "license": "GPL-3.0-only",
   "scripts": {
-    "test": "node --test test/*.test.js && GST_TEST_REPO=mongo node --test test/service.test.js test/reconcile-service.test.js test/gstr3b-reports.test.js test/portal-flows.test.js test/gstin-registry.test.js test/calendar.test.js test/notices-notifications.test.js test/return-history.test.js",
+    "test": "node --test test/*.test.js && GST_TEST_REPO=mongo node --test test/service.test.js test/reconcile-service.test.js test/gstr3b-reports.test.js test/portal-flows.test.js test/gstin-registry.test.js test/calendar.test.js test/notices-notifications.test.js test/return-history.test.js test/gstr1-vs-3b.test.js test/month-end.test.js",
     "seed:hsn": "node scripts/seed-hsn.js",
     "ensure:collections": "node scripts/ensure-collections.js",
+    "seed:demo": "node scripts/seed-demo-reconcile.js",
     "worker": "node temporal/start-worker.js"
   },
   "peerDependencies": {

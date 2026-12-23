@@ -10,7 +10,7 @@ import 'dotenv/config';
 import { MongoClient } from 'mongodb';
 import { MongoRepository } from '../src/service/repository.js';
 import { ensureNightlySchedule, startGstWorker } from './worker.js';
-
+// import { GstReturnsApi } from '../src/index.js';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
 const MONGODB_DB = process.env.MONGODB_DB || 'ndedb';
 const TEMPORAL_ADDRESS = process.env.TEMPORAL_ADDRESS || 'localhost:7233';
@@ -19,6 +19,8 @@ const TEMPORAL_NAMESPACE = process.env.TEMPORAL_NAMESPACE || 'default';
 // Defaults to daily 09:00 IST ("0 9 * * *").
 // For quick local testing, run with TEMPORAL_REMINDER_CRON="* * * * *" and TEMPORAL_TRIGGER_NOW="true".
 const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '0 9 * * *';
+const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '30 1 * * *';
+const MONTH_END_CRON = process.env.MONTH_END_CRON || '0 10 1 * *';
 const TRIGGER_NOW = process.env.TEMPORAL_TRIGGER_NOW === 'true';
 
 async function resolveOrgIds(db) {
@@ -47,6 +49,17 @@ async function main() {
 
   const deps = {
     repo,
+    // returnsApiFor: async (_o, gstin) => {
+    //   new GstReturnsApi(
+    //     {
+    //       provider:
+    //         { baseUrl: g.url },
+    //       credentials: { gstin, username: 'iaaxin' },
+    //       gstnCertificate: g.publicKeyPem,
+    //       sessionStore: sessions
+    //     }
+    //   )
+    // },
     gstinsOf: async (orgId) => (await repo.listGstinRegistrations(orgId, { is_active: true })).map((g) => g.gstin),
     ledgerSource: async () => [],
     notify: async (orgId, alerts) => {
@@ -62,6 +75,8 @@ async function main() {
     namespace: TEMPORAL_NAMESPACE,
     orgIds,
     reminderCron: REMINDER_CRON,
+    booksCheckCron: BOOKS_CHECK_CRON,
+    monthEndCron: MONTH_END_CRON,
     triggerRemindersNow: TRIGGER_NOW,
   });
 

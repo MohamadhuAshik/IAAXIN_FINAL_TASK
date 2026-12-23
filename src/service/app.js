@@ -27,6 +27,17 @@ import { extendCalendarDueDate, generateCalendarForOrg, listCalendarWithSummary,
 import { createNotice, deleteNoticeById, getNoticeById, listNoticesWithSummary, updateNotice } from './notices.js';
 import { emitAlert, generateAllDueReminders, listNotificationsWithSummary, markAlertRead, markAllAlertsRead } from './notifications.js';
 import { getReturnHistoryDetail, listReturnHistory } from './returnHistory.js';
+import {
+  getMonthEndRun,
+  initMonthEndRun,
+  listMonthEndRuns,
+  recordApprovalDecision,
+  runMonthEndPostApprovalPhase,
+  runMonthEndPreparePhase,
+  stepFileReturns,
+  stepFinalize,
+  stepPortalOtp,
+} from './monthEnd.js';
 import { exportGstr2b, exportGstr2a } from '../exports/gstr2Excel.js';
 import { exportGstr1Excel, storeShape } from '../exports/gstr1Excel.js';
 import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gstr1BooksReconcileExcel.js';
@@ -43,6 +54,7 @@ import { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInv
 import { runBooksCheck, assertBooksInSync } from '../reports/booksCheck.js';
 import { importIms, updateImsAction, getImsUploadData, markImsUploaded } from '../ims/ims.js';
 import { runReconciliation, getReconciliationData, linkDocuments, unlinkDocuments, applyAction } from '../reconcile/service.js';
+import { reconcileGstr1Vs3b } from '../reconcile/gstr1Vs3b.js';
 
 const ah = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
@@ -79,10 +91,11 @@ export function periodRange(period) {
  * @param {object} deps
  * @param {import('./repository.js').MongoRepository} deps.repo
  * @param {(orgId:string, settings:object)=>Promise<{einvoice:import('../portal/client.js').EInvoiceApi, ewaybill:import('../portal/client.js').EWaybillApi}>} [deps.portalFor]
+ * @param {()=>Promise<import('@temporalio/client').Client|null>} [deps.temporalClientFor]
  * @param {()=>Date} [deps.now]
  * @param {(gstin:string)=>Promise<string|null>} [deps.hsnDescriptions]
  */
-export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => new Date() }) {
+export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClientFor, now = () => new Date() }) {
   const r = express.Router();
   r.use(express.json({ limit: '10mb' }));
   r.use((req, _res, next) => (req.orgId ? next() : next(new GstValidationError('NO_TENANT', 'Missing tenant (req.orgId) — mount behind NDE auth'))));
@@ -469,6 +482,198 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, now = () => ne
   r.post('/reconciliation/link', ah(async (req, res) => { await linkDocuments(repo, req.orgId, { inwardSupply: req.body.inward_supply, purchaseInvoice: req.body.purchase_invoice, fiscalYear: req.body.fiscal_year }); res.json({ ok: true }); }));
   r.post('/reconciliation/unlink', ah(async (req, res) => { await unlinkDocuments(repo, req.orgId, { inwardSupply: req.body.inward_supply }); res.json({ ok: true }); }));
   r.post('/reconciliation/action', ah(async (req, res) => { await applyAction(repo, req.orgId, { inwardSupply: req.body.inward_supply, purchaseInvoice: req.body.purchase_invoice, action: req.body.action }); res.json({ ok: true }); }));
+  r.get('/reconciliation/gstr1-vs-3b', ah(async (req, res) => {
+    const q = req.query;
+    const periods = q.periods ? String(q.periods).split(',').map((s) => s.trim()).filter(Boolean) : undefined;
+    res.json(await reconcileGstr1Vs3b(repo, req.orgId, {
+      gstin: q.gstin,
+      period: q.period,
+      periods,
+      from_period: q.from_period,
+      to_period: q.to_period,
+      source: q.source || 'auto',
+      tolerance: q.tolerance !== undefined ? Number(q.tolerance) : 1,
+      settingsOf,
+    }));
+  }));
+
+  // ---------- Month-End Close Workflow (Phase 5) ----------
+  r.get('/month-end', ah(async (req, res) => {
+    res.json(await listMonthEndRuns(repo, req.orgId, req.query));
+  }));
+
+  r.get('/month-end/:gstin/:period', ah(async (req, res) => {
+    const doc = await getMonthEndRun(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period });
+    if (doc.execution_mode === 'temporal' && doc.temporal_workflow_run_id && temporalClientFor) {
+      try {
+        const tc = await temporalClientFor();
+        if (tc) {
+          const handle = tc.workflow.getHandle(doc.temporal_workflow_run_id);
+          doc.temporal_state = await handle.query('monthEndStatus');
+        }
+      } catch {
+        // Temporal query is best-effort if workflow already completed/closed
+      }
+    }
+    res.json(doc);
+  }));
+
+  r.post('/month-end/start', ah(async (req, res) => {
+    const b = req.body || {};
+    const useTemporal = b.use_temporal === true || (b.use_temporal !== false && process.env.USE_TEMPORAL_MONTH_END === 'true');
+    const simulatePortal = b.simulate_portal !== undefined ? Boolean(b.simulate_portal) : !returnsApiFor;
+    const workflowId = `month-end-${req.orgId}-${String(b.gstin || '').trim().toUpperCase()}-${String(b.period || '').trim()}`;
+
+    if (useTemporal && temporalClientFor) {
+      const tc = await temporalClientFor();
+      if (tc) {
+        const runWorkflowId = `${workflowId}-${Date.now()}`;
+        const initial = await initMonthEndRun(repo, req.orgId, {
+          gstin: b.gstin,
+          period: b.period,
+          requestedBy: b.requested_by,
+          workflowId,
+          force: Boolean(b.force),
+          simulatePortal,
+          requireOtp: Boolean(b.require_otp),
+          requireEvc: b.require_evc !== false,
+          hasPortalApi: Boolean(returnsApiFor),
+        });
+        await repo.saveApproval(req.orgId, { ...initial, execution_mode: 'temporal', temporal_workflow_run_id: runWorkflowId });
+        await tc.workflow.start('monthEndClose', {
+          taskQueue: 'gst',
+          workflowId: runWorkflowId,
+          args: [{
+            orgId: req.orgId,
+            gstin: initial.gstin,
+            period: initial.period,
+            requestedBy: initial.requested_by,
+            workflowId,
+            force: Boolean(b.force),
+            simulatePortal,
+            requireOtp: Boolean(b.require_otp),
+            requireEvc: b.require_evc !== false,
+            ledger: b.ledger || [],
+            tolerance: b.tolerance ?? 1,
+          }],
+        });
+        return res.status(202).json(await getMonthEndRun(repo, req.orgId, { gstin: initial.gstin, period: initial.period }));
+      }
+    }
+
+    const doc = await runMonthEndPreparePhase({ repo, returnsApiFor }, req.orgId, {
+      gstin: b.gstin,
+      period: b.period,
+      requestedBy: b.requested_by,
+      workflowId,
+      force: Boolean(b.force),
+      simulatePortal,
+      requireOtp: Boolean(b.require_otp),
+      requireEvc: b.require_evc !== false,
+      ledger: b.ledger,
+      tolerance: b.tolerance ?? 1,
+      otp: b.otp,
+      advancesReceived: b.advances_received,
+      advancesAdjusted: b.advances_adjusted,
+    });
+    const saved = await repo.saveApproval(req.orgId, { ...doc, execution_mode: 'in_process' });
+    return res.status(201).json(saved);
+  }));
+
+  r.post('/month-end/:gstin/:period/approve', ah(async (req, res) => {
+    const b = req.body || {};
+    const current = await getMonthEndRun(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period });
+    if (current.execution_mode === 'temporal' && current.temporal_workflow_run_id && temporalClientFor) {
+      const tc = await temporalClientFor();
+      if (tc) {
+        await tc.workflow.getHandle(current.temporal_workflow_run_id).signal('approve', { approver: b.approver, comment: b.comment });
+        return res.json({ signalled: 'approve', workflow_id: current.workflow_id });
+      }
+    }
+    await recordApprovalDecision(repo, req.orgId, {
+      gstin: req.params.gstin,
+      period: req.params.period,
+      decision: 'Approved',
+      approver: b.approver,
+      comment: b.comment,
+    });
+    const next = await runMonthEndPostApprovalPhase({ repo, returnsApiFor }, req.orgId, {
+      gstin: req.params.gstin,
+      period: req.params.period,
+      otp: b.otp,
+      evc: b.evc,
+      pan: b.pan,
+      today: now(),
+    });
+    return res.json(next);
+  }));
+
+  r.post('/month-end/:gstin/:period/reject', ah(async (req, res) => {
+    const b = req.body || {};
+    const current = await getMonthEndRun(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period });
+    if (current.execution_mode === 'temporal' && current.temporal_workflow_run_id && temporalClientFor) {
+      const tc = await temporalClientFor();
+      if (tc) {
+        await tc.workflow.getHandle(current.temporal_workflow_run_id).signal('reject', { approver: b.approver, comment: b.comment });
+        return res.json({ signalled: 'reject', workflow_id: current.workflow_id });
+      }
+    }
+    return res.json(await recordApprovalDecision(repo, req.orgId, {
+      gstin: req.params.gstin,
+      period: req.params.period,
+      decision: 'Rejected',
+      approver: b.approver,
+      comment: b.comment,
+    }));
+  }));
+
+  r.post('/month-end/:gstin/:period/otp', ah(async (req, res) => {
+    const b = req.body || {};
+    const current = await getMonthEndRun(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period });
+    if (current.execution_mode === 'temporal' && current.temporal_workflow_run_id && temporalClientFor) {
+      const tc = await temporalClientFor();
+      if (tc) {
+        await tc.workflow.getHandle(current.temporal_workflow_run_id).signal('otp', { otp: b.otp });
+        return res.json({ signalled: 'otp', workflow_id: current.workflow_id });
+      }
+    }
+    const otpRes = await stepPortalOtp({ repo, returnsApiFor }, req.orgId, {
+      gstin: req.params.gstin,
+      period: req.params.period,
+      otp: b.otp,
+    });
+    if (otpRes.paused) return res.json(otpRes.doc);
+    const fileRes = await stepFileReturns({ repo, returnsApiFor }, req.orgId, {
+      gstin: req.params.gstin,
+      period: req.params.period,
+      evc: b.evc,
+      pan: b.pan,
+      otp: b.otp,
+    });
+    if (fileRes.paused) return res.json(fileRes.doc);
+    return res.json(await stepFinalize(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period, today: now() }));
+  }));
+
+  r.post('/month-end/:gstin/:period/evc', ah(async (req, res) => {
+    const b = req.body || {};
+    const current = await getMonthEndRun(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period });
+    if (current.execution_mode === 'temporal' && current.temporal_workflow_run_id && temporalClientFor) {
+      const tc = await temporalClientFor();
+      if (tc) {
+        await tc.workflow.getHandle(current.temporal_workflow_run_id).signal('evc', { evc: b.evc, pan: b.pan });
+        return res.json({ signalled: 'evc', workflow_id: current.workflow_id });
+      }
+    }
+    const fileRes = await stepFileReturns({ repo, returnsApiFor }, req.orgId, {
+      gstin: req.params.gstin,
+      period: req.params.period,
+      evc: b.evc,
+      pan: b.pan,
+      otp: b.otp,
+    });
+    if (fileRes.paused) return res.json(fileRes.doc);
+    return res.json(await stepFinalize(repo, req.orgId, { gstin: req.params.gstin, period: req.params.period, today: now() }));
+  }));
 
   // ---------- IMS (Invoice Management System) ----------
   r.post('/ims/import', ah(async (req, res) => {
