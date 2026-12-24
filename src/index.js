@@ -29,7 +29,7 @@ export { runReconciliation, getReconciliationData, linkDocuments, unlinkDocument
 export { ratio, partialRatio, WRatio } from './reconcile/fuzz.js';
 export { ImsCategory, importIms, updateImsAction, getImsUploadData, markImsUploaded } from './ims/ims.js';
 export { buildGstr3b, processOutward, processInward, formatValues } from './gstr3b/gstr3b.js';
-export { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary } from './reports/reports.js';
+export { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary, ewayBillRegister, gstinWiseSummary, yearWiseSummary, monthlyLiabilitySummary, itcSummaryReport, payableVsPaidReport, complianceStatusReport, fiscalYearRange, resolveReportBounds } from './reports/reports.js';
 export { runBooksCheck, assertBooksInSync } from './reports/booksCheck.js';
 export { pyRound } from './util/rounding.js';
 export { GstReturnsApi, OtpRequiredError, InvalidOtpError } from './portal/returnsClient.js';

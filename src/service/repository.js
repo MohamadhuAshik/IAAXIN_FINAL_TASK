@@ -138,6 +138,7 @@ export class MongoRepository {
 
   async logEInvoice(orgId, entry) { await this.einv.updateOne({ org_id: orgId, irn: entry.irn }, { $set: { ...entry, org_id: orgId, modified: new Date() } }, { upsert: true }); }
   async logEWaybill(orgId, entry) { await this.ewb.updateOne({ org_id: orgId, e_waybill_number: entry.e_waybill_number }, { $set: { ...entry, org_id: orgId, modified: new Date() } }, { upsert: true }); }
+  async listEWaybills(orgId, query = {}) { return this.ewb.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).toArray(); }
   async saveReturn(orgId, r) { await this.returns.updateOne({ org_id: orgId, return_type: r.return_type, gstin: r.gstin, period: r.period }, { $set: { ...r, org_id: orgId, modified: new Date() } }, { upsert: true }); }
   async listReturns(orgId, query = {}) { return this.returns.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).toArray(); }
   async getReturn(orgId, returnType, gstin, period) { return this.returns.findOne({ org_id: orgId, return_type: returnType, gstin, period }, { projection: { _id: 0 } }); }
@@ -322,6 +323,13 @@ export class MemoryRepository {
   }
   async logEInvoice(o, e) { this.s.einv.push({ ...e, org_id: o }); }
   async logEWaybill(o, e) { this.s.ewb.push({ ...e, org_id: o }); }
+  async listEWaybills(o, q = {}) {
+    const byNo = new Map();
+    for (const row of this.s.ewb) {
+      if (row.org_id === o && this.#match(row, q)) byNo.set(row.e_waybill_number || `${byNo.size}`, row);
+    }
+    return structuredClone([...byNo.values()]);
+  }
   async saveReturn(o, r) { this.s.returns.set(`${o}|${r.return_type}|${r.gstin}|${r.period}`, { ...r, org_id: o }); }
   async listReturns(o, q = {}) { return structuredClone([...this.s.returns.values()].filter((r) => r.org_id === o && Object.entries(q).every(([k, v]) => r[k] === v))); }
   async getReturn(o, t, g, p) { return structuredClone(this.s.returns.get(`${o}|${t}|${g}|${p}`) ?? null); }

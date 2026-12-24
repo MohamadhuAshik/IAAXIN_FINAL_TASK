@@ -58,7 +58,16 @@ import {
   saveGstr3bToPortal, gstr3bPortalView, submitGstr3b, offsetGstr3bLiability, fileGstr3b, completeQueuedReturn, regenerateGstr2b, gstr2bRegenerationStatus
 } from '../returns/portalFlows.js';
 import { buildGstr3b } from '../gstr3b/gstr3b.js';
-import { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary } from '../reports/reports.js';
+import { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary,
+  ewayBillRegister,
+  gstinWiseSummary,
+  yearWiseSummary,
+  monthlyLiabilitySummary,
+  itcSummaryReport,
+  payableVsPaidReport,
+  complianceStatusReport,
+  resolveReportBounds,
+} from '../reports/reports.js';
 import { runBooksCheck, assertBooksInSync } from '../reports/booksCheck.js';
 import { importIms, updateImsAction, getImsUploadData, markImsUploaded } from '../ims/ims.js';
 import { runReconciliation, getReconciliationData, linkDocuments, unlinkDocuments, applyAction } from '../reconcile/service.js';
@@ -449,13 +458,85 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
   }));
 
   // ---------- Reports ----------
-  const reportArgs = (q) => { validateGstin(q.gstin, { label: 'GSTIN' }); return { companyGstin: q.gstin, fromDate: q.from_date, toDate: q.to_date }; };
+  const ROLLUP_REPORTS = new Set([
+    'e-waybill-register',
+    'gstin-summary',
+    'year-summary',
+    'monthly-liability',
+    'itc-summary',
+    'payable-vs-paid',
+    'compliance-status',
+  ]);
+  const reportArgs = (q, { requireGstin = true, requireDates = true } = {}) => {
+    const cleanGstin = q.gstin ? validateGstin(q.gstin, { label: 'GSTIN' }) : undefined;
+    if (requireGstin && !cleanGstin) validateGstin(q.gstin, { label: 'GSTIN' });
+    const bounds = resolveReportBounds(q, { required: requireDates });
+    return { companyGstin: cleanGstin, fromDate: bounds.fromDate, toDate: bounds.toDate, fiscalYear: q.fiscal_year || undefined };
+  };
   const docsFor = (req, a) => repo.listDocuments({ orgId: req.orgId, companyGstin: a.companyGstin, fromDate: a.fromDate, toDate: a.toDate });
   r.get('/reports/:name', ah(async (req, res) => {
-    const a = reportArgs(req.query);
-    if (!a.fromDate || !a.toDate || a.toDate < a.fromDate) throw new GstValidationError('REPORT_DATES', 'from_date and to_date are required and to_date must not be before from_date');
-    const docs = await docsFor(req, a);
     const name = req.params.name;
+    const isRollup = ROLLUP_REPORTS.has(name);
+    const a = reportArgs(req.query, { requireGstin: !isRollup, requireDates: !isRollup });
+    const docs = await docsFor(req, a);
+    if (name === 'e-waybill-register') {
+      const ewbLogs = repo.listEWaybills ? await repo.listEWaybills(req.orgId) : [];
+      return res.json(ewayBillRegister(docs, ewbLogs, { ...a, status: req.query.status, today: now() }));
+    }
+    if (name === 'gstin-summary') {
+      const gstinRegistry = repo.listGstinRegistrations ? await repo.listGstinRegistrations(req.orgId) : [];
+      return res.json(gstinWiseSummary(docs, { ...a, gstinRegistry }));
+    }
+    if (name === 'year-summary') {
+      return res.json(yearWiseSummary(docs, { ...a, groupBy: req.query.group_by || 'year' }));
+    }
+    if (name === 'monthly-liability') {
+      const [gstinRegistry, returns, challans] = await Promise.all([
+        repo.listGstinRegistrations ? repo.listGstinRegistrations(req.orgId) : [],
+        repo.listReturns ? repo.listReturns(req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}) : [],
+        repo.listChallans ? repo.listChallans(req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}) : [],
+      ]);
+      return res.json(monthlyLiabilitySummary(docs, { ...a, gstinRegistry, returns, challans }));
+    }
+    if (name === 'itc-summary') {
+      const [gstinRegistry, inwardSupplies] = await Promise.all([
+        repo.listGstinRegistrations ? repo.listGstinRegistrations(req.orgId) : [],
+        repo.listInwardSupplies ? repo.listInwardSupplies(req.orgId, a.companyGstin ? { company_gstin: a.companyGstin } : {}) : [],
+      ]);
+      return res.json(itcSummaryReport(docs, { ...a, gstinRegistry, inwardSupplies }));
+    }
+    if (name === 'payable-vs-paid') {
+      const [gstinRegistry, returns, challans] = await Promise.all([
+        repo.listGstinRegistrations ? repo.listGstinRegistrations(req.orgId) : [],
+        repo.listReturns ? repo.listReturns(req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}) : [],
+        repo.listChallans ? repo.listChallans(req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}) : [],
+      ]);
+      return res.json(payableVsPaidReport(docs, { ...a, gstinRegistry, returns, challans }));
+    }
+    if (name === 'compliance-status') {
+      const todayDate = now();
+      const [gstinRegistry, calendar, notices, approvals, challans, notifications, duplicates, returns] = await Promise.all([
+        repo.listGstinRegistrations ? repo.listGstinRegistrations(req.orgId) : [],
+        listCalendarWithSummary(repo, req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}, todayDate),
+        listNoticesWithSummary(repo, req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}, todayDate),
+        listMonthEndRuns(repo, req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}),
+        listChallansWithSummary(repo, req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}, todayDate),
+        listNotificationsWithSummary(repo, req.orgId, {}),
+        scanDuplicatePurchases(repo, req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}),
+        repo.listReturns ? repo.listReturns(req.orgId, a.companyGstin ? { gstin: a.companyGstin } : {}) : [],
+      ]);
+      return res.json(complianceStatusReport({
+        gstinRegistry,
+        calendar,
+        notices,
+        approvals,
+        challans,
+        notifications,
+        duplicates,
+        returns,
+        companyGstin: a.companyGstin,
+      }));
+    }
     if (name === 'tax-rate-summary') return res.json(taxRateWiseSummary(docs, { ...a, voucherType: req.query.voucher_type || 'Sales Invoice' }));
     if (name === 'hsn-outward') return res.json(hsnSummaryOutward(docs, a));
     if (name === 'hsn-inward') return res.json(hsnSummaryInward(docs, a));
