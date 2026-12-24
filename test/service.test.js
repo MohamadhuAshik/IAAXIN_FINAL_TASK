@@ -85,7 +85,10 @@ test('e-Invoice: generate, duplicate returns same IRN, cancel', async () => {
   assert.equal(dup.body.duplicate, true); assert.equal(dup.body.irn, g.body.irn);
   const c = await call('POST', `${path}/e-invoice/cancel`, { reason: 'Data Entry Mistake' });
   assert.equal(c.body.cancelled, true);
-  assert.equal((await call('GET', path)).body.irn, '');
+  assert.equal((await call('GET', path)).body.irn, null);
+  const regen = await call('POST', `${path}/e-invoice`);
+  assert.equal(regen.status, 422);
+  assert.equal(regen.body.code, 'EINV_ALREADY_CANCELLED');
 });
 
 test('e-Waybill: generate for goods invoice', async () => {
@@ -216,4 +219,118 @@ test('e-Waybill already generated on the portal (604) is an error, not an "undef
   const r = await call('POST', '/documents/sales_invoice/DUP/e-waybill');
   assert.equal(r.status, 502); assert.deepEqual(r.body.portal_codes, ['604']);
   assert.equal((await repo.getDocument('org-1', 'sales_invoice', 'DUP')).ewaybill, undefined);
+});
+
+test('list documents: filters, summary counts, and search work', async () => {
+  const all = await call('GET', '/documents');
+  assert.equal(all.status, 200);
+  assert.ok(all.body.summary.total >= 3);
+  assert.ok(Array.isArray(all.body.items));
+  const hit = await call('GET', '/documents?search=RETRY-1&status=irn_generated');
+  assert.equal(hit.status, 200);
+  assert.equal(hit.body.items.length, 1);
+  assert.equal(hit.body.items[0].name, 'RETRY-1');
+  assert.equal(hit.body.summary.einvoice_generated, 1);
+});
+
+test('doctype guards and saved e-Invoice log endpoint', async () => {
+  const saved = await call('GET', '/documents/sales_invoice/RETRY-1/e-invoice');
+  assert.equal(saved.status, 200);
+  assert.match(saved.body.irn, /^[0-9a-f]{64}$/);
+  assert.equal(saved.body.reference_name, 'RETRY-1');
+
+  await call('POST', '/documents', inv({ doc_type: 'purchase_invoice', name: 'PINV-NOEINV', bill_no: 'B-1', bill_date: '2026-11-20', billing_address: custKA, place_of_supply: '33-Tamil Nadu' }));
+  const piPayload = await call('GET', '/documents/purchase_invoice/PINV-NOEINV/e-invoice/payload');
+  assert.equal(piPayload.status, 422);
+  assert.equal(piPayload.body.code, 'EINV_NOT_APPLICABLE_DOCTYPE');
+  const piGen = await call('POST', '/documents/purchase_invoice/PINV-NOEINV/e-invoice');
+  assert.equal(piGen.status, 422);
+  assert.equal(piGen.body.code, 'EINV_NOT_APPLICABLE_DOCTYPE');
+
+  await call('POST', '/documents', {
+    doc_type: 'bill_of_entry',
+    name: 'BOE-NOEWB',
+    bill_of_entry_no: 'BOE-99',
+    bill_of_entry_date: '2026-11-20',
+    posting_date: '2026-11-20',
+    company_name: 'Iaaxin Tech Labs',
+    company_gstin: '33AAACI1195H1ZT',
+    company_address: company,
+    party_name: 'Foreign Supplier',
+    gst_category: 'Overseas',
+    items: [goods],
+  });
+  const boeEwb = await call('POST', '/documents/bill_of_entry/BOE-NOEWB/e-waybill');
+  assert.equal(boeEwb.status, 422);
+  assert.equal(boeEwb.body.code, 'EWB_NOT_APPLICABLE_DOCTYPE');
+
+  const pdfRes = await fetch(`${base}/documents/sales_invoice/RETRY-1/pdf`, { headers: { 'x-org': 'org-1' } });
+  assert.equal(pdfRes.status, 200);
+  assert.equal(pdfRes.headers.get('content-type'), 'application/pdf');
+  const pdfText = Buffer.from(await pdfRes.arrayBuffer()).toString('utf8');
+  assert.match(pdfText, /^%PDF-1\.4/);
+  assert.match(pdfText, /RETRY-1/);
+  assert.match(pdfText, /%%EOF\s*$/);
+});
+
+test('Phase 2 Part A: e-Invoice QR SVG, portal sync, archive download, and auto-cancel within 24h vs expired', async () => {
+  await call('POST', '/documents', inv({ name: 'PARTA-1' }));
+  const gen = await call('POST', '/documents/sales_invoice/PARTA-1/e-invoice');
+  assert.equal(gen.status, 200);
+
+  // 1. QR SVG endpoint
+  const qrRes = await fetch(`${base}/documents/sales_invoice/PARTA-1/e-invoice/qr`, { headers: { 'x-org': 'org-1' } });
+  assert.equal(qrRes.status, 200);
+  assert.match(qrRes.headers.get('content-type'), /image\/svg\+xml/);
+  const svg = await qrRes.text();
+  assert.match(svg, /^<svg /);
+  assert.match(svg, /<path /);
+
+  // 2. Sync from IRP (getEInvoiceByIrn) & Download archived JSON
+  const syncRes = await call('POST', '/documents/sales_invoice/PARTA-1/e-invoice/sync');
+  assert.equal(syncRes.status, 200);
+  assert.equal(syncRes.body.signed_invoice, 'eyJ.signed.invoice');
+  assert.ok(syncRes.body.synced_at);
+  assert.ok(syncRes.body.archived_at);
+
+  const dlRes = await fetch(`${base}/documents/sales_invoice/PARTA-1/e-invoice/download?format=json`, { headers: { 'x-org': 'org-1' } });
+  assert.equal(dlRes.status, 200);
+  assert.match(dlRes.headers.get('content-disposition'), /PARTA-1_einvoice\.json/);
+  const dlJson = JSON.parse(await dlRes.text());
+  assert.equal(dlJson.irn, gen.body.irn);
+  assert.equal(dlJson.signed_invoice, 'eyJ.signed.invoice');
+  assert.equal(dlJson.document.name, 'PARTA-1');
+
+  // 3. Cancel without auto_cancel_irn preserves CANCEL_EINVOICE_FIRST; with auto_cancel_irn within 24h cancels both
+  const blocked = await call('POST', '/documents/sales_invoice/PARTA-1/cancel');
+  assert.equal(blocked.status, 422);
+  assert.equal(blocked.body.code, 'CANCEL_EINVOICE_FIRST');
+
+  const auto = await call('POST', '/documents/sales_invoice/PARTA-1/cancel', { auto_cancel_irn: true, reason: 'Order Cancelled' });
+  assert.equal(auto.status, 200);
+  assert.equal(auto.body.docstatus, 2);
+  assert.equal(auto.body.irn_cancelled, true);
+
+  // 4. Expired 24h window -> EINV_CANCEL_WINDOW_EXPIRED (suggest Credit Note)
+  await call('POST', '/documents', inv({ name: 'PARTA-OLD' }));
+  const genOld = await call('POST', '/documents/sales_invoice/PARTA-OLD/e-invoice');
+  await repo.logEInvoice('org-1', { irn: genOld.body.irn, acknowledged_on: '2026-11-20 09:00:00' });
+  const expired = await call('POST', '/documents/sales_invoice/PARTA-OLD/cancel', { auto_cancel_irn: true, reason: 'Order Cancelled' });
+  assert.equal(expired.status, 422);
+  assert.equal(expired.body.code, 'EINV_CANCEL_WINDOW_EXPIRED');
+
+  // 5. Active e-Waybill blocks IRN cancel unless cancelled first or auto_cancel_ewb: true
+  await call('POST', '/documents', inv({ name: 'PARTA-EWB', items: [goods], transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 50 } }));
+  const gIrn = await call('POST', '/documents/sales_invoice/PARTA-EWB/e-invoice');
+  assert.equal(gIrn.status, 200);
+  const gEwb = await call('POST', '/documents/sales_invoice/PARTA-EWB/e-waybill');
+  assert.equal(gEwb.status, 200);
+  assert.ok(gEwb.body.ewaybill);
+  const blockIrn = await call('POST', '/documents/sales_invoice/PARTA-EWB/e-invoice/cancel', { reason: 'Order Cancelled' });
+  assert.equal(blockIrn.status, 422);
+  assert.equal(blockIrn.body.code, 'EWB_ACTIVE_CANCEL_FIRST');
+  const okIrn = await call('POST', '/documents/sales_invoice/PARTA-EWB/e-invoice/cancel', { reason: 'Order Cancelled', auto_cancel_ewb: true });
+  assert.equal(okIrn.status, 200);
+  assert.equal(okIrn.body.cancelled, true);
+  assert.equal(okIrn.body.ewaybill_cancelled, true);
 });

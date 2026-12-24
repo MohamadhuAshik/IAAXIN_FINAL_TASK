@@ -40,6 +40,9 @@ export function validateEInvoiceApplicability(doc, settings, { throwErr = true }
     return msg;
   };
   if (doc.irn) return fail('EINV_ALREADY_GENERATED', `e-Invoice has already been generated for Sales Invoice ${doc.name}`);
+  if (doc.einvoice_status === 'Cancelled') {
+    return fail('EINV_ALREADY_CANCELLED', `e-Invoice IRN for Sales Invoice ${doc.name} was already cancelled and cannot be regenerated on the same document number`);
+  }
   if (doc.company_gstin === partyGstin(doc)) return fail('EINV_SAME_GSTIN', 'e-Invoice is not applicable for invoices with same company and billing GSTIN');
   if (!(doc.place_of_supply === '96-Other Countries' || partyGstin(doc))) return fail('EINV_B2C', 'e-Invoice is not applicable for B2C invoices');
   if (!settings.enable_e_invoice) return fail('EINV_DISABLED', 'e-Invoice is not enabled in GST Settings');

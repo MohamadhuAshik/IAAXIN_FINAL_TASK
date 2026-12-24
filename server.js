@@ -2,6 +2,8 @@ import 'dotenv/config';
 import express from 'express';
 import { MongoClient } from 'mongodb';
 import cors from "cors"
+import dotenv from "dotenv"
+dotenv.config()
 
 import {
   MongoRepository,
@@ -68,7 +70,7 @@ async function buildPortalFor(repo) {
   if (process.env.USE_MOCK_NIC === 'true') {
     const { startMockNic } = await import('./test/helpers/mockNic.js');
     console.log("startMockNic", startMockNic)
-    const nic = await startMockNic();
+    const nic = await startMockNic({ liveClock: true });
     console.log(`Mock NIC server running at ${nic.url} (dev testing only)`);
     const provider = { ...PROVIDER_TEMPLATE, baseUrl: nic.url };
     return async (orgId) => {

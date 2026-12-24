@@ -20,7 +20,9 @@ import { GstValidationError } from '../errors.js';
 import { GstApiError, GstServerError } from '../portal/client.js';
 import { fiscalYear } from './repository.js';
 import { importReturn } from '../gstr2/importer.js';
-import { generateWithRetry } from './generation.js';
+import { generateWithRetry, syncEInvoiceByIrn, cancelDocumentWithAutoIrn, cancelActiveEWaybillBeforeIrn } from './generation.js';
+import { buildInvoicePdfBuffer, buildQrPayload } from '../exports/invoicePdf.js';
+import { encodeQrMatrix, qrMatrixToSvg } from '../exports/qrCode.js';
 import { searchHsn } from './hsn.js';
 import { assertNoSecrets, mapPortalGstinInfo, mergeEffectiveSettings, normalizeGstinRegistration } from './gstinRegistry.js';
 import { extendCalendarDueDate, generateCalendarForOrg, listCalendarWithSummary, updateCalendarStatus } from './calendar.js';
@@ -58,7 +60,8 @@ import {
   saveGstr3bToPortal, gstr3bPortalView, submitGstr3b, offsetGstr3bLiability, fileGstr3b, completeQueuedReturn, regenerateGstr2b, gstr2bRegenerationStatus
 } from '../returns/portalFlows.js';
 import { buildGstr3b } from '../gstr3b/gstr3b.js';
-import { taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary,
+import {
+  taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary,
   ewayBillRegister,
   gstinWiseSummary,
   yearWiseSummary,
@@ -316,7 +319,71 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     res.status(201).json(await repo.saveDocument(req.orgId, computed));
   }));
 
+  r.get('/documents', ah(async (req, res) => {
+    const docs = await repo.listDocuments({
+      orgId: req.orgId,
+      docType: req.query.doc_type || undefined,
+      companyGstin: req.query.company_gstin || undefined,
+      fromDate: req.query.from_date || undefined,
+      toDate: req.query.to_date || undefined,
+    });
+    const ewbLogs = repo.listEWaybills ? await repo.listEWaybills(req.orgId) : [];
+    const ewbByNo = new Map(ewbLogs.filter((e) => e.e_waybill_number).map((e) => [String(e.e_waybill_number), e]));
+    const q = String(req.query.search || '').trim().toLowerCase();
+    const statusFilter = String(req.query.status || '').trim();
+    const enriched = docs.map((d) => {
+      const ewbLog = d.ewaybill ? ewbByNo.get(String(d.ewaybill)) : null;
+      return {
+        ...d,
+        ewaybill_date: ewbLog?.e_waybill_date ?? null,
+        ewaybill_valid_upto: ewbLog?.valid_upto ?? null,
+      };
+    });
+    const filtered = enriched
+      .filter((d) => {
+        if (q) {
+          const hay = [d.name, d.party_name, d.bill_no, d.irn, d.ewaybill, d.company_gstin, d.place_of_supply]
+            .filter(Boolean)
+            .join(' ')
+            .toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        if (statusFilter === 'cancelled') return d.docstatus === 2;
+        if (statusFilter === 'irn_generated') return Boolean(d.irn);
+        if (statusFilter === 'irn_pending') return d.doc_type === 'sales_invoice' && !d.irn && d.docstatus !== 2;
+        if (statusFilter === 'ewb_generated') return Boolean(d.ewaybill);
+        return true;
+      })
+      .sort((a, b) => {
+        const pd = String(b.posting_date || '').localeCompare(String(a.posting_date || ''));
+        if (pd !== 0) return pd;
+        return new Date(b.modified || b.creation || 0).getTime() - new Date(a.modified || a.creation || 0).getTime();
+      });
+    const summary = {
+      total: filtered.length,
+      sales_invoices: filtered.filter((d) => d.doc_type === 'sales_invoice').length,
+      purchase_invoices: filtered.filter((d) => d.doc_type === 'purchase_invoice').length,
+      einvoice_generated: filtered.filter((d) => Boolean(d.irn)).length,
+      ewaybill_generated: filtered.filter((d) => Boolean(d.ewaybill)).length,
+      cancelled: filtered.filter((d) => d.docstatus === 2).length,
+    };
+    res.json({ summary, items: filtered });
+  }));
+
   r.get('/documents/:docType/:name', ah(async (req, res) => res.json(await load(req))));
+
+  r.get('/documents/:docType/:name/pdf', ah(async (req, res) => {
+    const doc = await load(req);
+    const einvoiceLog = doc.irn && repo.getEInvoice ? await repo.getEInvoice(req.orgId, doc.irn) : null;
+    const ewbLogs = doc.ewaybill && repo.listEWaybills ? await repo.listEWaybills(req.orgId, { e_waybill_number: String(doc.ewaybill) }) : [];
+    const ewaybillLog = ewbLogs[0] || null;
+    const buffer = buildInvoicePdfBuffer(doc, { einvoiceLog, ewaybillLog });
+    const safeName = String(doc.name || 'document').replace(/[^A-Za-z0-9_.-]+/g, '_');
+    const suffix = doc.irn ? '_einvoice' : '';
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}${suffix}.pdf"`);
+    res.send(buffer);
+  }));
 
   // ISD recipient invoices and ITC reversal / reclaim journals: amounts as given, no tax computation
   r.post('/adjustments', ah(async (req, res) => {
@@ -332,19 +399,97 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
 
   r.post('/documents/:docType/:name/cancel', ah(async (req, res) => {
     const d = await load(req);
-    if (d.irn) throw new GstValidationError('CANCEL_EINVOICE_FIRST', 'Cancel the e-Invoice before cancelling the document');
-    await repo.updateDocument(req.orgId, d, { docstatus: 2 });
-    res.json({ ...d, docstatus: 2 });
+    const settings = await settingsOf(req.orgId, d.company_gstin);
+    const result = await cancelDocumentWithAutoIrn({
+      repo,
+      orgId: req.orgId,
+      doc: d,
+      portalFor: portal,
+      settings,
+      autoCancelIrn: Boolean(req.body?.auto_cancel_irn),
+      reason: req.body?.reason,
+      remark: req.body?.remark,
+      today: now(),
+    });
+    res.json(result);
   }));
 
   // ---------- e-Invoice ----------
+  const assertEInvoiceDoctype = (doc) => {
+    if (doc.doc_type !== 'sales_invoice') {
+      throw new GstValidationError(
+        'EINV_NOT_APPLICABLE_DOCTYPE',
+        `e-Invoice is only applicable to sales_invoice, not ${doc.doc_type}`,
+        { title: 'e-Invoice Not Applicable' },
+      );
+    }
+  };
+
+  r.get('/documents/:docType/:name/e-invoice', ah(async (req, res) => {
+    const doc = await load(req);
+    assertEInvoiceDoctype(doc);
+    if (!doc.irn) throw new GstValidationError('EINV_NOT_GENERATED', 'No e-Invoice found for this document');
+    const log = repo.getEInvoice ? await repo.getEInvoice(req.orgId, doc.irn) : null;
+    res.json({ irn: doc.irn, einvoice_status: doc.einvoice_status || 'Generated', ...(log || {}) });
+  }));
+
+  r.get('/documents/:docType/:name/e-invoice/qr', ah(async (req, res) => {
+    const doc = await load(req);
+    assertEInvoiceDoctype(doc);
+    if (!doc.irn) throw new GstValidationError('EINV_NOT_GENERATED', 'No e-Invoice found for this document');
+    const log = repo.getEInvoice ? await repo.getEInvoice(req.orgId, doc.irn) : null;
+    const svg = qrMatrixToSvg(encodeQrMatrix(buildQrPayload(doc, log)));
+    res.setHeader('Content-Type', 'image/svg+xml');
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(svg);
+  }));
+
+  r.post('/documents/:docType/:name/e-invoice/sync', ah(async (req, res) => {
+    const doc = await load(req);
+    assertEInvoiceDoctype(doc);
+    const settings = await settingsOf(req.orgId, doc.company_gstin);
+    const entry = await syncEInvoiceByIrn({ repo, orgId: req.orgId, doc, api: await portal(req.orgId, settings), today: now() });
+    res.json(entry);
+  }));
+
+  r.get('/documents/:docType/:name/e-invoice/download', ah(async (req, res) => {
+    const doc = await load(req);
+    assertEInvoiceDoctype(doc);
+    if (!doc.irn) throw new GstValidationError('EINV_NOT_GENERATED', 'No e-Invoice found for this document');
+    const log = repo.getEInvoice ? await repo.getEInvoice(req.orgId, doc.irn) : null;
+    if (log && !log.archived_at && repo.logEInvoice) {
+      log.archived_at = now().toISOString();
+      await repo.logEInvoice(req.orgId, log);
+    }
+    const safeName = String(doc.name || 'einvoice').replace(/[^A-Za-z0-9_.-]+/g, '_');
+    const format = String(req.query.format || 'json').toLowerCase();
+    if (format === 'pdf') {
+      const ewbLogs = doc.ewaybill && repo.listEWaybills ? await repo.listEWaybills(req.orgId, { e_waybill_number: String(doc.ewaybill) }) : [];
+      const buffer = buildInvoicePdfBuffer(doc, { einvoiceLog: log, ewaybillLog: ewbLogs[0] || null });
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}_einvoice.pdf"`);
+      return res.send(buffer);
+    }
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}_einvoice.json"`);
+    return res.send(JSON.stringify({
+      irn: doc.irn,
+      einvoice_status: doc.einvoice_status || 'Generated',
+      ...(log || {}),
+      document: doc,
+    }, null, 2));
+  }));
+
   r.get('/documents/:docType/:name/e-invoice/payload', ah(async (req, res) => {
     const doc = await load(req);
+    assertEInvoiceDoctype(doc);
     res.json(buildEInvoicePayload(doc, await settingsOf(req.orgId, doc.company_gstin), opts()));
   }));
 
   r.post('/documents/:docType/:name/e-invoice', ah(async (req, res) => {
-    const doc = await load(req); const settings = await settingsOf(req.orgId, doc.company_gstin);
+    const doc = await load(req);
+    assertEInvoiceDoctype(doc);
+    const settings = await settingsOf(req.orgId, doc.company_gstin);
     const payload = buildEInvoicePayload(doc, settings, opts()); // validation errors before any portal call
     void payload;
     res.json(await generateWithRetry('e-Invoice', { repo, orgId: req.orgId, doc, settings, api: await portal(req.orgId, settings), today: now() }));
@@ -352,24 +497,49 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
 
   r.post('/documents/:docType/:name/e-invoice/cancel', ah(async (req, res) => {
     const d = await load(req); const settings = await settingsOf(req.orgId, d.company_gstin);
-    const { reason, remark } = req.body || {};
+    const { reason, remark, auto_cancel_ewb } = req.body || {};
     if (!d.irn) throw new GstValidationError('EINV_NOT_GENERATED', 'No e-Invoice found for this document');
     if (!EINV_CANCEL[reason]) throw new GstValidationError('CANCEL_REASON', `reason must be one of ${Object.keys(EINV_CANCEL).join(', ')}`);
+    const ewbRes = await cancelActiveEWaybillBeforeIrn({
+      repo,
+      orgId: req.orgId,
+      doc: d,
+      portalFor: portal,
+      settings,
+      reason,
+      remark,
+      autoCancelEwb: Boolean(auto_cancel_ewb),
+      today: now(),
+    });
     const { einvoice } = await portal(req.orgId, settings);
     const result = await einvoice.cancelIrn({ Irn: d.irn, Cnlrsn: EINV_CANCEL[reason], Cnlrem: remark || reason });
     await repo.logEInvoice(req.orgId, { irn: d.irn, is_cancelled: true, cancel_reason_code: reason, cancel_remark: remark || reason, cancelled_on: result.CancelDate ?? now().toISOString() });
-    await repo.updateDocument(req.orgId, d, { irn: '', einvoice_status: 'Cancelled' });
-    res.json({ cancelled: true, irn: d.irn });
+    await repo.updateDocument(req.orgId, d, { irn: null, einvoice_status: 'Cancelled' });
+    res.json({ cancelled: true, irn: d.irn, ...ewbRes });
   }));
 
   // ---------- e-Waybill ----------
+  const assertEWaybillDoctype = (doc) => {
+    if (doc.doc_type === 'bill_of_entry') {
+      throw new GstValidationError(
+        'EWB_NOT_APPLICABLE_DOCTYPE',
+        'e-Waybill is not applicable for bill_of_entry',
+        { title: 'e-Waybill Not Applicable' },
+      );
+    }
+  };
+
   r.post('/documents/:docType/:name/e-waybill', ah(async (req, res) => {
-    const doc = await load(req); const settings = await settingsOf(req.orgId, doc.company_gstin);
+    const doc = await load(req);
+    assertEWaybillDoctype(doc);
+    const settings = await settingsOf(req.orgId, doc.company_gstin);
     res.json(await generateWithRetry('e-Waybill', { repo, orgId: req.orgId, doc, settings, api: await portal(req.orgId, settings), today: now() }));
   }));
 
   const ewbAction = (path, build, call) => r.post(`/documents/:docType/:name/e-waybill/${path}`, ah(async (req, res) => {
-    const d = await load(req); const settings = await settingsOf(req.orgId, d.company_gstin);
+    const d = await load(req);
+    assertEWaybillDoctype(d);
+    const settings = await settingsOf(req.orgId, d.company_gstin);
     const data = build(new EWaybillData(d, settings, opts()), req.body || {}, now());
     const { ewaybill } = await portal(req.orgId, settings);
     const result = await ewaybill[call](data);

@@ -131,3 +131,8 @@ export async function gstMonthEndPrepare(orgIds) {
 export async function duplicateScan(orgIds) {
   return a.scanDuplicatesActivity(orgIds);
 }
+
+/** Auto-cancel IRN (within 24h portal window) and cancel document. */
+export async function autoCancel(params) {
+  return a.autoCancelActivity(params);
+}

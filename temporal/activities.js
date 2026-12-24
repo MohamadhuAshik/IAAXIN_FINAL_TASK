@@ -3,7 +3,8 @@
  * Temporal server). They only call functions that are tested elsewhere.
  */
 import { runNightlyBooksCheck } from '../src/jobs/nightly.js';
-import { retryPendingGenerations } from '../src/service/generation.js';
+import { retryPendingGenerations, cancelDocumentWithAutoIrn } from '../src/service/generation.js';
+import { mergeEffectiveSettings } from '../src/service/gstinRegistry.js';
 import { buildBooksMismatchNotifyHook, generateAllDueReminders } from '../src/service/notifications.js';
 import {
   initMonthEndRun,
@@ -113,6 +114,25 @@ export const createActivities = (deps) => (
     scanDuplicatesActivity: async (orgIds) => {
       console.log(`[Temporal Activity] scanDuplicates started for orgIds=${JSON.stringify(orgIds)}`);
       return runNightlyDuplicateScan({ repo: deps.repo, orgIds });
+    },
+    autoCancelActivity: async ({ orgId, docType, name, fy, reason, remark }) => {
+      const doc = await deps.repo.getDocument(orgId, docType, name, fy);
+      if (!doc) throw new Error(`${docType} ${name} not found`);
+      const orgSettings = (await deps.repo.getSettings(orgId)) || {};
+      const reg = doc.company_gstin && deps.repo.getGstinRegistration
+        ? await deps.repo.getGstinRegistration(orgId, doc.company_gstin)
+        : null;
+      const settings = mergeEffectiveSettings(orgSettings, reg);
+      return cancelDocumentWithAutoIrn({
+        repo: deps.repo,
+        orgId,
+        doc,
+        portalFor: deps.portalFor,
+        settings,
+        autoCancelIrn: true,
+        reason,
+        remark,
+      });
     },
     completeQueuedReturn: async ({ orgId, gstin, type, period, token }) => completeQueuedReturn(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, type, period, token }),
     completeQueuedIms: async ({ orgId, gstin, token }) => completeQueuedIms(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, token }),

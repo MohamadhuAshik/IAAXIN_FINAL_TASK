@@ -137,6 +137,7 @@ export class MongoRepository {
   }
 
   async logEInvoice(orgId, entry) { await this.einv.updateOne({ org_id: orgId, irn: entry.irn }, { $set: { ...entry, org_id: orgId, modified: new Date() } }, { upsert: true }); }
+  async getEInvoice(orgId, irn) { return this.einv.findOne({ org_id: orgId, irn }, { projection: { _id: 0 } }); }
   async logEWaybill(orgId, entry) { await this.ewb.updateOne({ org_id: orgId, e_waybill_number: entry.e_waybill_number }, { $set: { ...entry, org_id: orgId, modified: new Date() } }, { upsert: true }); }
   async listEWaybills(orgId, query = {}) { return this.ewb.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).toArray(); }
   async saveReturn(orgId, r) { await this.returns.updateOne({ org_id: orgId, return_type: r.return_type, gstin: r.gstin, period: r.period }, { $set: { ...r, org_id: orgId, modified: new Date() } }, { upsert: true }); }
@@ -321,7 +322,15 @@ export class MemoryRepository {
     return structuredClone([...this.s.tx.values()].filter((d) => d.org_id === orgId && (!companyGstin || d.company_gstin === companyGstin)
       && (!docType || d.doc_type === docType) && (!fromDate || d.posting_date >= fromDate) && (!toDate || d.posting_date <= toDate)));
   }
-  async logEInvoice(o, e) { this.s.einv.push({ ...e, org_id: o }); }
+  async logEInvoice(o, e) {
+    const idx = this.s.einv.findIndex((r) => r.org_id === o && r.irn === e.irn);
+    if (idx >= 0) this.s.einv[idx] = { ...this.s.einv[idx], ...e, org_id: o };
+    else this.s.einv.push({ ...e, org_id: o });
+  }
+  async getEInvoice(o, irn) {
+    const hit = this.s.einv.find((r) => r.org_id === o && r.irn === irn);
+    return hit ? structuredClone(hit) : null;
+  }
   async logEWaybill(o, e) { this.s.ewb.push({ ...e, org_id: o }); }
   async listEWaybills(o, q = {}) {
     const byNo = new Map();
