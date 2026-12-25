@@ -20,7 +20,17 @@ import { GstValidationError } from '../errors.js';
 import { GstApiError, GstServerError } from '../portal/client.js';
 import { fiscalYear } from './repository.js';
 import { importReturn } from '../gstr2/importer.js';
-import { generateWithRetry, syncEInvoiceByIrn, cancelDocumentWithAutoIrn, cancelActiveEWaybillBeforeIrn } from './generation.js';
+import {
+  generateWithRetry,
+  syncEInvoiceByIrn,
+  cancelDocumentWithAutoIrn,
+  cancelActiveEWaybillBeforeIrn,
+  autoGenerateForDocument,
+  isEligibleForAutoGeneration,
+  createBulkGenerationJob,
+  runBulkGenerationInProcess,
+  summarizeBulkJob,
+} from './generation.js';
 import { buildInvoicePdfBuffer, buildQrPayload } from '../exports/invoicePdf.js';
 import { encodeQrMatrix, qrMatrixToSvg } from '../exports/qrCode.js';
 import { searchHsn } from './hsn.js';
@@ -307,7 +317,8 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     const doc = assertGstDocument(req.body);
     validateGstin(doc.company_gstin, { label: 'Company GSTIN' });
     if (doc.billing_address?.gstin) validateGstin(doc.billing_address.gstin, { label: 'Party GSTIN' });
-    const computed = await computeTaxes(doc, { posBasis: (await settingsOf(req.orgId, doc.company_gstin)).pos_basis });
+    const settings = await settingsOf(req.orgId, doc.company_gstin);
+    const computed = await computeTaxes(doc, { posBasis: settings.pos_basis });
     if (computed.doc_type === 'purchase_invoice') {
       // set_or_validate_itc_claim_period: default to the posting month; later matches / IMS actions move it
       const existing = await repo.getDocument(req.orgId, computed.doc_type, computed.name, fiscalYear(computed.posting_date));
@@ -316,7 +327,48 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
         throw new GstValidationError('ITC_CLAIM_PERIOD_FORMAT', `ITC Claim Period '${computed.itc_claim_period}' must be in MMYYYY format`, { field: 'itc_claim_period' });
       }
     }
-    res.status(201).json(await repo.saveDocument(req.orgId, computed));
+    const saved = await repo.saveDocument(req.orgId, computed);
+
+    // Gap #18 / Build Plan #12: Auto-generate e-Invoice / e-Waybill when enabled & eligible
+    const autoParam = String(req.query.auto_generate || '').toLowerCase();
+    const elig = isEligibleForAutoGeneration(saved, settings);
+    if ((elig.einvoice || elig.ewaybill) && autoParam !== 'false') {
+      const tc = temporalClientFor ? await temporalClientFor() : null;
+      if (tc) {
+        const workflowId = `auto-gen-${req.orgId}-${saved.doc_type}-${saved.name}-${saved.fiscal_year}`.replace(/[^A-Za-z0-9_.-]+/g, '_');
+        let alreadyStarted = false;
+        try {
+          await tc.workflow.start('autoGenerateEInvoiceEwb', {
+            taskQueue: 'gst',
+            workflowId,
+            args: [{ orgId: req.orgId, docType: saved.doc_type, name: saved.name, fy: saved.fiscal_year }],
+          });
+        } catch (err) {
+          if (/already started|already exists/i.test(err?.message || '')) alreadyStarted = true;
+          else throw err;
+        }
+        const queuePatch = {};
+        if (elig.einvoice && !saved.irn) queuePatch.einvoice_status = 'Queued';
+        if (elig.ewaybill && !saved.ewaybill) queuePatch.e_waybill_status = 'Queued';
+        if (Object.keys(queuePatch).length > 0) {
+          await repo.updateDocument(req.orgId, saved, queuePatch);
+        }
+        const refreshed = await repo.getDocument(req.orgId, saved.doc_type, saved.name, saved.fiscal_year);
+        return res.status(201).json({
+          ...refreshed,
+          auto_generation: { mode: 'temporal', workflow_id: workflowId, already_started: alreadyStarted },
+        });
+      }
+      if (autoParam === 'true' && portalFor) {
+        const autoRes = await autoGenerateForDocument({ repo, orgId: req.orgId, doc: saved, settings, portalFor: portal, today: now() });
+        const refreshed = await repo.getDocument(req.orgId, saved.doc_type, saved.name, saved.fiscal_year);
+        return res.status(201).json({
+          ...refreshed,
+          auto_generation: { mode: 'in_process', ...autoRes },
+        });
+      }
+    }
+    return res.status(201).json(saved);
   }));
 
   r.get('/documents', ah(async (req, res) => {
@@ -352,6 +404,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
         if (statusFilter === 'irn_generated') return Boolean(d.irn);
         if (statusFilter === 'irn_pending') return d.doc_type === 'sales_invoice' && !d.irn && d.docstatus !== 2;
         if (statusFilter === 'ewb_generated') return Boolean(d.ewaybill);
+        if (statusFilter === 'ewb_pending') return d.doc_type !== 'bill_of_entry' && !d.ewaybill && d.docstatus !== 2;
         return true;
       })
       .sort((a, b) => {
@@ -400,18 +453,46 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
   r.post('/documents/:docType/:name/cancel', ah(async (req, res) => {
     const d = await load(req);
     const settings = await settingsOf(req.orgId, d.company_gstin);
+    const autoCancelIrn = Boolean(req.body?.auto_cancel_irn);
+    if (d.irn && autoCancelIrn && temporalClientFor) {
+      const tc = await temporalClientFor();
+      if (tc) {
+        const workflowId = `auto-cancel-${req.orgId}-${d.doc_type}-${d.name}-${d.fiscal_year}`.replace(/[^A-Za-z0-9_.-]+/g, '_');
+        try {
+          const result = await tc.workflow.execute('autoCancel', {
+            taskQueue: 'gst',
+            workflowId,
+            args: [{
+              orgId: req.orgId,
+              docType: d.doc_type,
+              name: d.name,
+              fy: d.fiscal_year,
+              reason: req.body?.reason,
+              remark: req.body?.remark,
+            }],
+          });
+          return res.json({ ...result, execution_mode: 'temporal', workflow_id: workflowId });
+        } catch (err) {
+          const inner = err?.cause?.cause || err?.cause || err;
+          if (inner?.type && ['EINV_CANCEL_WINDOW_EXPIRED', 'EWB_ACTIVE_CANCEL_FIRST', 'CANCEL_REASON', 'CANCEL_EINVOICE_FIRST', 'EWB_CANCEL_WINDOW'].includes(inner.type)) {
+            throw new GstValidationError(inner.type, inner.message, inner.details || {});
+          }
+          throw err;
+        }
+      }
+    }
     const result = await cancelDocumentWithAutoIrn({
       repo,
       orgId: req.orgId,
       doc: d,
       portalFor: portal,
       settings,
-      autoCancelIrn: Boolean(req.body?.auto_cancel_irn),
+      autoCancelIrn,
       reason: req.body?.reason,
       remark: req.body?.remark,
       today: now(),
     });
-    res.json(result);
+    return res.json(result);
   }));
 
   // ---------- e-Invoice ----------
@@ -550,6 +631,92 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
   ewbAction('vehicle', (e, b, n) => e.getUpdateVehicleData(b, { validUpto: b.valid_upto, now: n }), 'updateVehicleInfo');
   ewbAction('transporter', (e, b, n) => e.getUpdateTransporterData(b, { validUpto: b.valid_upto, now: n }), 'updateTransporter');
   ewbAction('extend', (e, b, n) => e.getExtendValidityData(b, { validUpto: b.valid_upto, now: n }), 'extendValidity');
+
+  // ---------- Bulk e-Invoice / e-Waybill Generation (Gap #24 / Build Plan #14) ----------
+  r.get('/e-invoice/bulk', ah(async (req, res) => {
+    const q = {};
+    if (req.query.kind) q.kind = req.query.kind;
+    if (req.query.status) q.status = req.query.status;
+    res.json(await repo.listBulkJobs(req.orgId, q));
+  }));
+
+  r.get('/e-invoice/bulk/:jobId', ah(async (req, res) => {
+    const job = await repo.getBulkJob(req.orgId, req.params.jobId);
+    if (!job) throw new GstValidationError('NOT_FOUND', `Bulk job ${req.params.jobId} not found`);
+    if (job.execution_mode === 'temporal' && job.workflow_id && ['Queued', 'Running'].includes(job.status) && temporalClientFor) {
+      try {
+        const tc = await temporalClientFor();
+        if (tc) {
+          const live = await tc.workflow.getHandle(job.workflow_id).query('bulkProgress');
+          return res.json({ ...job, temporal_progress: live });
+        }
+      } catch {
+        // workflow completed or query unavailable; return DB job state
+      }
+    }
+    return res.json(job);
+  }));
+
+  r.post('/e-invoice/bulk', ah(async (req, res) => {
+    const { kind = 'e-Invoice', documents = [] } = req.body || {};
+    const job = await createBulkGenerationJob(repo, req.orgId, { kind, documents, now: now() });
+    const tc = temporalClientFor ? await temporalClientFor() : null;
+    if (tc) {
+      const workflowId = `bulk-gen-${req.orgId}-${job.job_id}`;
+      const queued = await repo.saveBulkJob(req.orgId, { ...job, execution_mode: 'temporal', workflow_id: workflowId });
+      await tc.workflow.start('bulkGenerate', {
+        taskQueue: 'gst',
+        workflowId,
+        args: [{ orgId: req.orgId, jobId: job.job_id, kind: job.kind, items: job.items }],
+      });
+      return res.status(202).json(queued);
+    }
+    const done = await runBulkGenerationInProcess({
+      repo,
+      orgId: req.orgId,
+      jobId: job.job_id,
+      portalFor: portal,
+      settingsOf,
+      today: now(),
+    });
+    return res.status(201).json(done);
+  }));
+
+  r.post('/e-invoice/bulk/:jobId/retry', ah(async (req, res) => {
+    const job = await repo.getBulkJob(req.orgId, req.params.jobId);
+    if (!job) throw new GstValidationError('NOT_FOUND', `Bulk job ${req.params.jobId} not found`);
+    const retryItems = (job.items || []).filter((it) => ['Failed', 'Auto-Retry'].includes(it.status));
+    if (retryItems.length === 0) {
+      throw new GstValidationError('BULK_NOTHING_TO_RETRY', 'No failed items left to retry in this job');
+    }
+    const reset = summarizeBulkJob({
+      ...job,
+      items: (job.items || []).map((it) => (['Failed', 'Auto-Retry'].includes(it.status) ? { ...it, status: 'Pending', error_code: null, error_message: null } : it)),
+    });
+    await repo.saveBulkJob(req.orgId, reset);
+
+    const tc = temporalClientFor ? await temporalClientFor() : null;
+    if (tc) {
+      const workflowId = `bulk-retry-${req.orgId}-${job.job_id}-${Date.now()}`;
+      const queued = await repo.saveBulkJob(req.orgId, { ...reset, execution_mode: 'temporal', workflow_id: workflowId });
+      await tc.workflow.start('bulkGenerate', {
+        taskQueue: 'gst',
+        workflowId,
+        args: [{ orgId: req.orgId, jobId: job.job_id, kind: job.kind, items: retryItems }],
+      });
+      return res.status(202).json(queued);
+    }
+    const done = await runBulkGenerationInProcess({
+      repo,
+      orgId: req.orgId,
+      jobId: job.job_id,
+      portalFor: portal,
+      settingsOf,
+      onlyStatuses: ['Pending'],
+      today: now(),
+    });
+    return res.json(done);
+  }));
 
   // ---------- HSN / SAC lookup ----------
   r.get('/hsn', ah(async (req, res) => {

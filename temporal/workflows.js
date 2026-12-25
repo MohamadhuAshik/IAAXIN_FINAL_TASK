@@ -1,7 +1,7 @@
 /**
  * Temporal workflows (deterministic code only: no I/O here). NOT run in this package's tests.
  */
-import { proxyActivities, sleep, defineSignal, defineQuery, setHandler, condition } from '@temporalio/workflow';
+import { proxyActivities, sleep, defineSignal, defineQuery, setHandler, condition, executeChild } from '@temporalio/workflow';
 
 const a = proxyActivities({ startToCloseTimeout: '30 minutes', retry: { maximumAttempts: 5, initialInterval: '1 minute', backoffCoefficient: 2 } });
 
@@ -10,6 +10,7 @@ export const rejectSignal = defineSignal('reject');
 export const otpSignal = defineSignal('otp');
 export const evcSignal = defineSignal('evc');
 export const monthEndStatusQuery = defineQuery('monthEndStatus');
+export const bulkProgressQuery = defineQuery('bulkProgress');
 
 /** Every night: books check for all orgs (schedule it, see worker.js) */
 export async function gstNightly(orgIds) { return a.nightlyBooksCheck(orgIds); }
@@ -135,4 +136,41 @@ export async function duplicateScan(orgIds) {
 /** Auto-cancel IRN (within 24h portal window) and cancel document. */
 export async function autoCancel(params) {
   return a.autoCancelActivity(params);
+}
+
+/** Gap #18 / Build Plan #12: Auto-generate e-Invoice (and e-Waybill) when an eligible document is saved. */
+export async function autoGenerateEInvoiceEwb(params) {
+  return a.autoGenerateActivity(params);
+}
+
+/** Child workflow for a single document inside a bulk generation batch. */
+export async function bulkGenerateItem(params) {
+  return a.bulkGenerateItemActivity(params);
+}
+
+/** Gap #24 / Build Plan #14: Parent workflow spawning rate-limited child workflows for bulk generation. */
+export async function bulkGenerate({ orgId, jobId, kind = 'e-Invoice', items = [], batchSize = 3 }) {
+  const progress = { jobId, kind, total: items.length, processed: 0, status: 'Running' };
+  setHandler(bulkProgressQuery, () => progress);
+
+  await a.markBulkJobRunningActivity({ orgId, jobId });
+
+  for (let i = 0; i < items.length; i += batchSize) {
+    const chunk = items.slice(i, i + batchSize);
+    await Promise.all(
+      chunk.map((itemRef, idx) =>
+        executeChild(bulkGenerateItem, {
+          workflowId: `bulk-${jobId}-${i + idx}-${itemRef.doc_type}-${itemRef.name}`,
+          args: [{ orgId, jobId, itemRef, kind }],
+        })),
+    );
+    progress.processed += chunk.length;
+    if (i + batchSize < items.length) {
+      await sleep('500 milliseconds');
+    }
+  }
+
+  const finalJob = await a.finalizeBulkJobActivity({ orgId, jobId });
+  progress.status = finalJob?.status || 'Completed';
+  return finalJob;
 }

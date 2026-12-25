@@ -44,7 +44,17 @@ export { exportGstr1Excel } from './exports/gstr1Excel.js';
 export { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from './exports/gstr1BooksReconcileExcel.js';
 export { exportReconciliationExcel } from './exports/reconciliationExcel.js';
 export { assertGstAdjustment } from './schema/index.js';
-export { generateEInvoice, generateEWaybill, generateWithRetry, retryPendingGenerations } from './service/generation.js';
+export {
+  generateEInvoice,
+  generateEWaybill,
+  generateWithRetry,
+  retryPendingGenerations,
+  autoGenerateForDocument,
+  isEligibleForAutoGeneration,
+  createBulkGenerationJob,
+  runBulkGenerationInProcess,
+  processBulkItem,
+} from './service/generation.js';
 export { ensureCollections, COLLECTIONS, validatorFor } from './service/collections.js';
 export { seedHsnCodes, searchHsn } from './service/hsn.js';
 export { normalizeGstinRegistration, mergeEffectiveSettings, mapPortalGstinInfo } from './service/gstinRegistry.js';

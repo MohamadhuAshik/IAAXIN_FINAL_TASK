@@ -34,6 +34,7 @@ export class MongoRepository {
     this.notifications = db.collection('notifications');
     this.approvals = db.collection('gst_approvals');
     this.challans = db.collection('gst_challans');
+    this.bulkJobs = db.collection('gst_bulk_jobs');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -72,6 +73,10 @@ export class MongoRepository {
       { key: { org_id: 1, challan_id: 1 }, unique: true, name: 'challan_unique' },
       { key: { org_id: 1, cpin: 1 }, unique: true, name: 'challan_cpin_unique' },
       { key: { org_id: 1, gstin: 1, period: 1, status: 1 }, name: 'challan_gstin_period' },
+    ]);
+    await this.bulkJobs.createIndexes([
+      { key: { org_id: 1, job_id: 1 }, unique: true, name: 'bulk_job_unique' },
+      { key: { org_id: 1, created_at: -1 }, name: 'bulk_job_recent' },
     ]);
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
@@ -297,12 +302,31 @@ export class MongoRepository {
     const r = await this.challans.deleteOne({ org_id: orgId, challan_id: challanId });
     return { deleted: r.deletedCount > 0 };
   }
+
+  // ---- Bulk e-Invoice / e-Waybill Jobs ----
+  async getBulkJob(orgId, jobId) {
+    return this.bulkJobs.findOne({ org_id: orgId, job_id: jobId }, { projection: { _id: 0 } });
+  }
+  async listBulkJobs(orgId, query = {}) {
+    return this.bulkJobs.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ created_at: -1, job_id: -1 }).limit(50).toArray();
+  }
+  async saveBulkJob(orgId, job) {
+    const { _id, creation, modified, created_at: createdAt, ...data } = job;
+    const jobId = data.job_id || randomUUID();
+    const now = new Date();
+    await this.bulkJobs.updateOne(
+      { org_id: orgId, job_id: jobId },
+      { $set: { ...data, org_id: orgId, job_id: jobId, modified: now }, $setOnInsert: { creation: now, created_at: createdAt || now } },
+      { upsert: true },
+    );
+    return this.getBulkJob(orgId, jobId);
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
   // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), challans: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), challans: new Map(), bulkJobs: new Map(), inward: new Map() }; this.seq = 0; }
   async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
@@ -498,6 +522,27 @@ export class MemoryRepository {
   }
   async deleteChallan(o, id) {
     return { deleted: this.s.challans.delete(`${o}|${id}`) };
+  }
+  async getBulkJob(o, id) {
+    return structuredClone(this.s.bulkJobs.get(`${o}|${id}`) ?? null);
+  }
+  async listBulkJobs(o, q = {}) {
+    return structuredClone(
+      [...this.s.bulkJobs.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+        .slice(0, 50),
+    );
+  }
+  async saveBulkJob(o, job) {
+    const { _id, creation, modified, ...data } = job;
+    const jobId = data.job_id || randomUUID();
+    const k = `${o}|${jobId}`;
+    const prev = this.s.bulkJobs.get(k) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, created_at: prev.created_at || data.created_at || now, ...structuredClone(data), org_id: o, job_id: jobId, modified: now };
+    this.s.bulkJobs.set(k, doc);
+    return structuredClone(doc);
   }
 
   #match(row, q) {

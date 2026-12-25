@@ -9,6 +9,7 @@
 import 'dotenv/config';
 import { MongoClient } from 'mongodb';
 import { MongoRepository } from '../src/service/repository.js';
+import { buildPortalForFromEnv } from '../src/portal/factory.js';
 import { ensureNightlySchedule, startGstWorker } from './worker.js';
 // import { GstReturnsApi } from '../src/index.js';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
@@ -19,15 +20,15 @@ const TEMPORAL_NAMESPACE = process.env.TEMPORAL_NAMESPACE || 'default';
 // Defaults to daily 09:00 IST ("0 9 * * *").
 // For quick local testing, run with TEMPORAL_REMINDER_CRON="* * * * *" and TEMPORAL_TRIGGER_NOW="true".
 //developement
-const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '0 9 * * *';
-const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '30 1 * * *';
-const MONTH_END_CRON = process.env.MONTH_END_CRON || '0 10 1 * *';
-const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '0 9 * * *';
-//Testing
-// const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '*/3 * * * *';
-// const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '*/3 * * * *';
-// const MONTH_END_CRON = process.env.MONTH_END_CRON || '*/3 * * * *';
-// const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '*/3 * * * *';
+// const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '0 9 * * *';
+// const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '30 1 * * *';
+// const MONTH_END_CRON = process.env.MONTH_END_CRON || '0 10 1 * *';
+// const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '0 9 * * *';
+// Testing
+const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '*/3 * * * *';
+const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '*/3 * * * *';
+const MONTH_END_CRON = process.env.MONTH_END_CRON || '*/3 * * * *';
+const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '*/3 * * * *';
 
 
 const TRIGGER_NOW = process.env.TEMPORAL_TRIGGER_NOW === 'true';
@@ -56,19 +57,13 @@ async function main() {
   const orgIds = await resolveOrgIds(db);
   console.log(`[Temporal Bootstrap] Watching orgIds=${JSON.stringify(orgIds)}, reminderCron="${REMINDER_CRON}"`);
 
+  const portalFor = await buildPortalForFromEnv(repo);
+  console.log(`[Temporal Bootstrap] portalFor=${portalFor ? 'configured' : 'not-configured (set USE_MOCK_NIC=true or GSP_BASE_URL)'}`);
+
   const deps = {
     repo,
-    // returnsApiFor: async (_o, gstin) => {
-    //   new GstReturnsApi(
-    //     {
-    //       provider:
-    //         { baseUrl: g.url },
-    //       credentials: { gstin, username: 'iaaxin' },
-    //       gstnCertificate: g.publicKeyPem,
-    //       sessionStore: sessions
-    //     }
-    //   )
-    // },
+    portalFor,
+    // returnsApiFor: undefined, // optional GstReturnsApi for real GSTN return filing
     gstinsOf: async (orgId) => (await repo.listGstinRegistrations(orgId, { is_active: true })).map((g) => g.gstin),
     ledgerSource: async () => [],
     notify: async (orgId, alerts) => {

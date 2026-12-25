@@ -3,8 +3,25 @@
  * Temporal server). They only call functions that are tested elsewhere.
  */
 import { runNightlyBooksCheck } from '../src/jobs/nightly.js';
-import { retryPendingGenerations, cancelDocumentWithAutoIrn } from '../src/service/generation.js';
+import {
+  retryPendingGenerations,
+  cancelDocumentWithAutoIrn,
+  autoGenerateForDocument,
+  processBulkItem,
+  summarizeBulkJob,
+} from '../src/service/generation.js';
 import { mergeEffectiveSettings } from '../src/service/gstinRegistry.js';
+import { GstValidationError } from '../src/errors.js';
+
+async function throwNonRetryableIfValidation(err) {
+  if (err instanceof GstValidationError) {
+    const common = await import('@temporalio/common').catch(() => null);
+    if (common?.ApplicationFailure) {
+      throw common.ApplicationFailure.nonRetryable(err.message, err.code, { title: err.title, status: err.status });
+    }
+  }
+  throw err;
+}
 import { buildBooksMismatchNotifyHook, generateAllDueReminders } from '../src/service/notifications.js';
 import {
   initMonthEndRun,
@@ -30,7 +47,6 @@ function previousPeriodMMYYYY(now = new Date()) {
 
 /** @param {{repo, gstinsOf, ledgerSource, notify, sendEmail, returnsApiFor}} deps */
 export const createActivities = (deps) => (
-  console.log("deps====>", deps),
   {
     nightlyBooksCheck: async (orgIds) => {
       console.log(`[Temporal Activity] nightlyBooksCheck started at ${new Date().toISOString()} for orgIds=${JSON.stringify(orgIds)}`);
@@ -123,16 +139,62 @@ export const createActivities = (deps) => (
         ? await deps.repo.getGstinRegistration(orgId, doc.company_gstin)
         : null;
       const settings = mergeEffectiveSettings(orgSettings, reg);
-      return cancelDocumentWithAutoIrn({
+      try {
+        return await cancelDocumentWithAutoIrn({
+          repo: deps.repo,
+          orgId,
+          doc,
+          portalFor: deps.portalFor,
+          settings,
+          autoCancelIrn: true,
+          reason,
+          remark,
+        });
+      } catch (e) {
+        return throwNonRetryableIfValidation(e);
+      }
+    },
+    autoGenerateActivity: async ({ orgId, docType, name, fy }) => {
+      const doc = await deps.repo.getDocument(orgId, docType, name, fy);
+      if (!doc) return { skipped: true, reason: 'NOT_FOUND' };
+      const orgSettings = (await deps.repo.getSettings(orgId)) || {};
+      const reg = doc.company_gstin && deps.repo.getGstinRegistration
+        ? await deps.repo.getGstinRegistration(orgId, doc.company_gstin)
+        : null;
+      const settings = mergeEffectiveSettings(orgSettings, reg);
+      return autoGenerateForDocument({
         repo: deps.repo,
         orgId,
         doc,
-        portalFor: deps.portalFor,
         settings,
-        autoCancelIrn: true,
-        reason,
-        remark,
+        portalFor: deps.portalFor,
       });
+    },
+    markBulkJobRunningActivity: async ({ orgId, jobId }) => {
+      const job = await deps.repo.getBulkJob(orgId, jobId);
+      if (!job) return null;
+      return deps.repo.saveBulkJob(orgId, summarizeBulkJob(job, { markRunning: true }));
+    },
+    bulkGenerateItemActivity: async ({ orgId, jobId, itemRef, kind }) => {
+      const settingsOf = async (o, gstin) => {
+        const orgSettings = (await deps.repo.getSettings(o)) || {};
+        const reg = gstin && deps.repo.getGstinRegistration ? await deps.repo.getGstinRegistration(o, gstin) : null;
+        return mergeEffectiveSettings(orgSettings, reg);
+      };
+      return processBulkItem({
+        repo: deps.repo,
+        orgId,
+        jobId,
+        itemRef,
+        kind,
+        portalFor: deps.portalFor,
+        settingsOf,
+      });
+    },
+    finalizeBulkJobActivity: async ({ orgId, jobId }) => {
+      const job = await deps.repo.getBulkJob(orgId, jobId);
+      if (!job) return null;
+      return deps.repo.saveBulkJob(orgId, summarizeBulkJob(job));
     },
     completeQueuedReturn: async ({ orgId, gstin, type, period, token }) => completeQueuedReturn(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, type, period, token }),
     completeQueuedIms: async ({ orgId, gstin, token }) => completeQueuedIms(await deps.returnsApiFor(orgId, gstin), deps.repo, orgId, { gstin, token }),

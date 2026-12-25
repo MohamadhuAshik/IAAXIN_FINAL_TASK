@@ -334,3 +334,194 @@ test('Phase 2 Part A: e-Invoice QR SVG, portal sync, archive download, and auto-
   assert.equal(okIrn.body.cancelled, true);
   assert.equal(okIrn.body.ewaybill_cancelled, true);
 });
+
+test('Phase 2 Part B (#18): inline ?auto_generate=true generates IRN + auto e-Waybill and respects ?auto_generate=false', async () => {
+  const skipped = await call('POST', '/documents?auto_generate=false', inv({
+    name: 'AUTOGEN-OFF',
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 50 },
+  }));
+  assert.equal(skipped.status, 201);
+  assert.equal(skipped.body.irn || null, null);
+  assert.equal(skipped.body.auto_generation, undefined);
+
+  const autoRes = await call('POST', '/documents?auto_generate=true', inv({
+    name: 'AUTOGEN-ON',
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 50 },
+  }));
+  assert.equal(autoRes.status, 201);
+  assert.ok(autoRes.body.irn);
+  assert.ok(autoRes.body.ewaybill);
+  assert.equal(autoRes.body.auto_generation?.mode, 'in_process');
+  assert.equal(autoRes.body.auto_generation?.einvoice?.irn, autoRes.body.irn);
+  assert.equal(autoRes.body.auto_generation?.ewaybill?.ewaybill, autoRes.body.ewaybill);
+});
+
+test('Phase 2 Part B (#24): bulk e-Invoice generation partial failure -> list/get -> retry failed to completion', async () => {
+  await call('POST', '/documents', inv({ name: 'BULK-OK-1' }));
+  await call('POST', '/documents', inv({
+    name: 'BULK-OK-2',
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 50 },
+  }));
+  await call('POST', '/documents', inv({
+    name: 'BULK-FAIL-3',
+    gst_category: 'Unregistered',
+    billing_address: custTN,
+  }));
+
+  const bulk = await call('POST', '/e-invoice/bulk', {
+    kind: 'e-Invoice',
+    documents: [
+      { doc_type: 'sales_invoice', name: 'BULK-OK-1' },
+      { doc_type: 'sales_invoice', name: 'BULK-FAIL-3' },
+      { doc_type: 'sales_invoice', name: 'BULK-OK-2' },
+    ],
+  });
+  assert.equal(bulk.status, 201);
+  assert.equal(bulk.body.execution_mode, 'in_process');
+  assert.equal(bulk.body.status, 'Completed with Errors');
+  assert.equal(bulk.body.total, 3);
+  assert.equal(bulk.body.succeeded, 2);
+  assert.equal(bulk.body.failed, 1);
+
+  const listRes = await call('GET', '/e-invoice/bulk');
+  assert.equal(listRes.status, 200);
+  assert.ok(listRes.body.some((j) => j.job_id === bulk.body.job_id));
+
+  const getRes = await call('GET', `/e-invoice/bulk/${bulk.body.job_id}`);
+  assert.equal(getRes.status, 200);
+  const failedItem = getRes.body.items.find((i) => i.name === 'BULK-FAIL-3');
+  assert.equal(failedItem.status, 'Failed');
+  assert.ok(failedItem.error_code);
+
+  // Fix the failing document (B2C -> B2B Registered Regular), then retry the failed item
+  await call('POST', '/documents', inv({ name: 'BULK-FAIL-3' }));
+  const retried = await call('POST', `/e-invoice/bulk/${bulk.body.job_id}/retry`);
+  assert.equal(retried.status, 200);
+  assert.equal(retried.body.status, 'Completed');
+  assert.equal(retried.body.succeeded, 3);
+  assert.equal(retried.body.failed, 0);
+});
+
+test('Phase 2 Part B (#18, #22, #24): Temporal client wiring (idempotent auto-gen, autoCancel unwrap, bulk 202)', async () => {
+  await call('PUT', '/settings', { auto_generate_e_invoice: true });
+  const startedIds = new Set();
+  const calls = [];
+  const fakeTemporal = {
+    workflow: {
+      start: async (workflowName, opts) => {
+        calls.push({ kind: 'start', workflowName, opts });
+        if (startedIds.has(opts.workflowId)) {
+          const err = new Error('Workflow execution already started');
+          err.name = 'WorkflowExecutionAlreadyStartedError';
+          throw err;
+        }
+        startedIds.add(opts.workflowId);
+        return { workflowId: opts.workflowId };
+      },
+      execute: async (workflowName, opts) => {
+        calls.push({ kind: 'execute', workflowName, opts });
+        if (workflowName === 'autoCancel') {
+          throw Object.assign(new Error('Workflow failed'), {
+            cause: Object.assign(new Error('Portal 24h cancel window expired'), {
+              type: 'EINV_CANCEL_WINDOW_EXPIRED',
+            }),
+          });
+        }
+        return {};
+      },
+      getHandle: () => ({ query: async () => ({ processed: 1, total: 1 }) }),
+    },
+  };
+
+  const tApp = express();
+  tApp.use((req, _res, next) => { req.orgId = req.headers['x-org'] || undefined; next(); });
+  tApp.use('/gst/v1', createGstRouter({
+    repo,
+    portalFor: portalForTest,
+    temporalClientFor: async () => fakeTemporal,
+    now: () => new Date('2026-11-25T06:00:00Z'),
+  }));
+  const tServer = tApp.listen(0);
+  const tBase = `http://127.0.0.1:${tServer.address().port}/gst/v1`;
+  const tCall = async (method, path, body) => {
+    const res = await fetch(tBase + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-org': 'org-1' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    return { status: res.status, body: await res.json() };
+  };
+
+  try {
+    // 1. Idempotent Temporal autoGenerateEInvoiceEwb start on save
+    const s1 = await tCall('POST', '/documents', inv({ name: 'TEMP-AUTOGEN-1' }));
+    assert.equal(s1.status, 201);
+    assert.equal(s1.body.auto_generation?.mode, 'temporal');
+    assert.equal(s1.body.auto_generation?.already_started, false);
+    assert.match(s1.body.auto_generation?.workflow_id, /^auto-gen-org-1-sales_invoice-TEMP-AUTOGEN-1-/);
+
+    const s2 = await tCall('POST', '/documents', inv({ name: 'TEMP-AUTOGEN-1' }));
+    assert.equal(s2.status, 201);
+    assert.equal(s2.body.auto_generation?.already_started, true);
+
+    // 2. Generate IRN so cancel triggers autoCancel Temporal dispatch & 422 error unwrap
+    const g1 = await tCall('POST', '/documents/sales_invoice/TEMP-AUTOGEN-1/e-invoice');
+    assert.equal(g1.status, 200);
+    const c1 = await tCall('POST', '/documents/sales_invoice/TEMP-AUTOGEN-1/cancel', { auto_cancel_irn: true });
+    assert.equal(c1.status, 422);
+    assert.equal(c1.body.code, 'EINV_CANCEL_WINDOW_EXPIRED');
+    assert.ok(calls.some((c) => c.kind === 'execute' && c.workflowName === 'autoCancel'));
+
+    // 3. Bulk 202 Queued via Temporal parent workflow
+    const b1 = await tCall('POST', '/e-invoice/bulk', {
+      kind: 'e-Invoice',
+      documents: [{ doc_type: 'sales_invoice', name: 'TEMP-AUTOGEN-1' }],
+    });
+    assert.equal(b1.status, 202);
+    assert.equal(b1.body.status, 'Queued');
+    assert.equal(b1.body.execution_mode, 'temporal');
+    assert.ok(calls.some((c) => c.kind === 'start' && c.workflowName === 'bulkGenerate'));
+  } finally {
+    tServer.close();
+  }
+});
+
+test('Phase 2 Part B (#24 e-Waybill): bulk e-Waybill generation across sales & purchase invoices + ewb_pending filter', async () => {
+  await call('POST', '/documents', inv({
+    doc_type: 'purchase_invoice',
+    name: 'BULK-EWB-PI',
+    bill_no: 'SUP-901',
+    bill_date: '2026-11-20',
+    billing_address: custKA,
+    company_address: company,
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 50 },
+  }));
+  await call('POST', '/documents', inv({
+    doc_type: 'sales_invoice',
+    name: 'BULK-EWB-SI',
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 50 },
+  }));
+
+  const pendingList = await call('GET', '/documents?status=ewb_pending');
+  assert.equal(pendingList.status, 200);
+  assert.ok(pendingList.body.items.some((d) => d.name === 'BULK-EWB-PI'));
+  assert.ok(pendingList.body.items.some((d) => d.name === 'BULK-EWB-SI'));
+
+  const bulkEwb = await call('POST', '/e-invoice/bulk', {
+    kind: 'e-Waybill',
+    documents: [
+      { doc_type: 'purchase_invoice', name: 'BULK-EWB-PI' },
+      { doc_type: 'sales_invoice', name: 'BULK-EWB-SI' },
+    ],
+  });
+  assert.equal(bulkEwb.status, 201);
+  assert.equal(bulkEwb.body.kind, 'e-Waybill');
+  assert.equal(bulkEwb.body.status, 'Completed');
+  assert.equal(bulkEwb.body.succeeded, 2);
+  assert.ok(bulkEwb.body.items.every((it) => Boolean(it.ewaybill)));
+});

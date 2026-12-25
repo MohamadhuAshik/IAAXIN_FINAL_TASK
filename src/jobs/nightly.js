@@ -27,13 +27,6 @@ export function currentAndPreviousPeriod(now = new Date()) {
  */
 export async function runNightlyBooksCheck({ repo, gstinsOf, ledgerSource, orgIds, now = new Date(), notify = async () => { } }) {
   const out = [];
-  console.log("repo", repo)
-  console.log("gstinsOf", gstinsOf)
-  console.log("ledgerSource", ledgerSource)
-  console.log("orgIds", orgIds)
-  console.log("now", now)
-  console.log("notify", notify)
-
   for (const orgId of orgIds) {
     for (const gstin of await gstinsOf(orgId)) {
       for (const period of currentAndPreviousPeriod(now)) {

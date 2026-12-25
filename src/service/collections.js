@@ -174,6 +174,21 @@ export const COLLECTIONS = {
       modified: date,
     },
   },
+  gst_bulk_jobs: {
+    required: ['org_id', 'job_id', 'kind', 'status'],
+    properties: {
+      org_id: tenant,
+      job_id: str,
+      kind: { enum: ['e-Invoice', 'e-Waybill'] },
+      status: { enum: ['Queued', 'Running', 'Completed', 'Completed with Errors'] },
+      execution_mode: strOrNull,
+      workflow_id: strOrNull,
+      items: { bsonType: 'array' },
+      created_at: date,
+      creation: date,
+      modified: date,
+    },
+  },
 };
 
 export const validatorFor = (name) => ({ $jsonSchema: { bsonType: 'object', ...COLLECTIONS[name] } });
