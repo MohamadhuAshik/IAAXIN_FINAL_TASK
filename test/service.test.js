@@ -148,14 +148,14 @@ test('e-Waybill actions over the API: vehicle, transporter, extend, cancel', asy
   const v = await call('POST', `${path}/vehicle`, { place_of_change: 'Karur', state: 'Tamil Nadu', reason: 'Due to Break Down', remark: 'Breakdown', valid_upto: '2026-11-26T18:29:00Z' });
   assert.equal(v.status, 200); assert.equal(nic.state.lastEwbAction.action, 'VEHEWB');
   assert.deepEqual([nic.state.lastEwbAction.data.fromState, nic.state.lastEwbAction.data.reasonCode, nic.state.lastEwbAction.data.vehicleNo], [33, 1, 'TN47AB1234']);
-  const t = await call('POST', `${path}/transporter`, { gst_transporter_id: '05AAACG2140A1ZL', valid_upto: '2026-11-26T18:29:00Z' });
-  assert.equal(t.status, 200); assert.equal(nic.state.lastEwbAction.data.transporterId, '05AAACG2140A1ZL');
   const e = await call('POST', `${path}/extend`, { current_place: 'Karur', current_state: 'Tamil Nadu', current_pincode: '639001', remaining_distance: 10, consignment_status: 'In Movement', reason: 'Natural Calamity', valid_upto: '2026-11-25T10:00:00Z' });
   assert.equal(e.status, 200); assert.equal(nic.state.lastEwbAction.action, 'EXTENDVALIDITY'); assert.equal(nic.state.lastEwbAction.data.extnRsnCode, 1);
   const tooEarly = await call('POST', `${path}/extend`, { remaining_distance: 10, consignment_status: 'In Movement', valid_upto: '2026-11-27T10:00:00Z' });
   assert.equal(tooEarly.status, 422); assert.equal(tooEarly.body.code, 'EWB_EXTEND_WINDOW');
   const expired = await call('POST', `${path}/vehicle`, { state: 'Tamil Nadu', reason: 'Others', valid_upto: '2026-11-24T00:00:00Z' });
   assert.equal(expired.body.code, 'EWB_EXPIRED');
+  const t = await call('POST', `${path}/transporter`, { gst_transporter_id: '05AAACG2140A1ZL', valid_upto: '2026-11-26T18:29:00Z' });
+  assert.equal(t.status, 200); assert.equal(nic.state.lastEwbAction.data.transporterId, '05AAACG2140A1ZL');
   const c = await call('POST', `${path}/cancel`, { reason: 'Data Entry Mistake', remark: 'wrong qty' });
   assert.equal(c.status, 200); assert.equal(nic.state.lastEwbAction.data.cancelRsnCode, '3');
   assert.equal((await call('GET', `/documents/sales_invoice/${encodeURIComponent('NDE/26-27/0002')}`)).body.ewaybill, '');
@@ -524,4 +524,210 @@ test('Phase 2 Part B (#24 e-Waybill): bulk e-Waybill generation across sales & p
   assert.equal(bulkEwb.body.status, 'Completed');
   assert.equal(bulkEwb.body.succeeded, 2);
   assert.ok(bulkEwb.body.items.every((it) => Boolean(it.ewaybill)));
+});
+
+test('Gap #55: transporter master CRUD, NIC GetTransporterDetails lookup, and Part-B transport sync', async () => {
+  // 1. Lookup from NIC & cache to gst_transporters
+  const look = await call('GET', '/transporters/lookup?trn_no=06JKLMN0123Q1Z5&save=true');
+  assert.equal(look.status, 200);
+  assert.equal(look.body.transporter_id, '06JKLMN0123Q1Z5');
+  assert.equal(look.body.transporter_name, 'BlueDart Logistics');
+  assert.equal(look.body.saved, true);
+
+  // Non-check-digit Transporter ID (88/0 suffix) still passes isTransporterId validation
+  const trnNoCheck = await call('GET', '/transporters/lookup?trn_no=29AAFCA7488L1Z0');
+  assert.equal(trnNoCheck.status, 200);
+  assert.equal(trnNoCheck.body.transporter_name, 'VRL Logistics');
+
+  // Portal 328 -> 422 TRANSPORTER_NOT_FOUND
+  const missing = await call('GET', '/transporters/lookup?trn_no=99AAAAA0000A1Z5');
+  assert.equal(missing.status, 422);
+  assert.equal(missing.body.code, 'TRANSPORTER_NOT_FOUND');
+
+  // 2. Manual create, update, list search, delete
+  const created = await call('POST', '/transporters', {
+    transporter_id: '33AAACI1195H1Z0',
+    transporter_name: 'Chennai Cargo',
+    default_mode: 'Road',
+    default_vehicle_no: 'TN09XY9999',
+  });
+  assert.equal(created.status, 201);
+  assert.equal(created.body.state, 'Tamil Nadu');
+
+  const updated = await call('PUT', '/transporters/33AAACI1195H1Z0', {
+    transporter_name: 'Chennai Cargo Updated',
+    is_active: true,
+  });
+  assert.equal(updated.status, 200);
+  assert.equal(updated.body.transporter_name, 'Chennai Cargo Updated');
+
+  const listed = await call('GET', '/transporters?search=BlueDart');
+  assert.equal(listed.status, 200);
+  assert.equal(listed.body.length, 1);
+
+  // 3. Part-B vehicle & transporter update syncs transport back onto gst_transactions
+  await call('POST', '/documents', inv({
+    name: 'TRN-PARTB-1',
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN01AA1111', distance: 80 },
+  }));
+  const ewbGen = await call('POST', '/documents/sales_invoice/TRN-PARTB-1/e-waybill');
+  assert.equal(ewbGen.status, 200);
+
+  const vehUpd = await call('POST', '/documents/sales_invoice/TRN-PARTB-1/e-waybill/vehicle', {
+    vehicle_no: 'TN47ZZ8888',
+    mode_of_transport: 'Road',
+    place_of_change: 'Salem',
+    state: 'Tamil Nadu',
+    reason: 'Due to Break Down',
+  });
+  assert.equal(vehUpd.status, 200);
+
+  const trnUpd = await call('POST', '/documents/sales_invoice/TRN-PARTB-1/e-waybill/transporter', {
+    gst_transporter_id: '06JKLMN0123Q1Z5',
+    transporter_name: 'BlueDart Logistics',
+  });
+  assert.equal(trnUpd.status, 200);
+
+  const docAfter = await call('GET', '/documents/sales_invoice/TRN-PARTB-1');
+  assert.equal(docAfter.status, 200);
+  assert.equal(docAfter.body.transport.vehicle_no, 'TN47ZZ8888');
+  assert.equal(docAfter.body.transport.gst_transporter_id, '06JKLMN0123Q1Z5');
+  assert.equal(docAfter.body.transport.transporter_name, 'BlueDart Logistics');
+
+  const del = await call('DELETE', '/transporters/33AAACI1195H1Z0');
+  assert.equal(del.status, 200);
+  assert.equal(del.body.deleted, true);
+});
+
+test('Gap #58: e-Waybill validity tracking, ±8h extend prompt classification, expiry-watch alerts, and valid_upto sync', async () => {
+  // Server `now` in service.test.js is 2026-11-25T06:00:00Z
+  await call('POST', '/documents', inv({
+    name: 'EWB-EXP-SOON',
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AB1234', distance: 120 },
+  }));
+  const g1 = await call('POST', '/documents/sales_invoice/EWB-EXP-SOON/e-waybill');
+  assert.equal(g1.status, 200);
+
+  // Set log valid_upto to 2026-11-25T10:00:00Z (4h remaining from 06:00Z -> Expiring Soon + can_extend_now)
+  await repo.logEWaybill('org-1', {
+    e_waybill_number: String(g1.body.ewaybill),
+    valid_upto: '2026-11-25T10:00:00Z',
+    reference_name: 'EWB-EXP-SOON',
+  });
+
+  const valRes = await call('GET', '/e-waybills/validity?status=Expiring%20Soon');
+  assert.equal(valRes.status, 200);
+  const item = valRes.body.items.find((x) => x.name === 'EWB-EXP-SOON');
+  assert.ok(item);
+  assert.equal(item.validity_state, 'Expiring Soon');
+  assert.equal(item.hours_remaining, 4);
+  assert.equal(item.can_extend_now, true);
+
+  // Hourly expiry-watch emits deduplicated ewb_expiring notification
+  const watch1 = await call('POST', '/e-waybills/expiry-watch', {});
+  assert.equal(watch1.status, 200);
+  assert.ok(watch1.body.total_alerts >= 1);
+
+  const notifs = await call('GET', '/notifications?category=ewb_expiring');
+  assert.equal(notifs.status, 200);
+  const alert = notifs.body.items.find((n) => n.entity_id === 'sales_invoice|EWB-EXP-SOON');
+  assert.ok(alert);
+  assert.equal(alert.severity, 'warning');
+
+  // Re-running expiry-watch dedupes cleanly (no duplicate notification)
+  const countBefore = notifs.body.items.length;
+  await call('POST', '/e-waybills/expiry-watch', {});
+  const notifsAfter = await call('GET', '/notifications?category=ewb_expiring');
+  assert.equal(notifsAfter.body.items.length, countBefore);
+
+  // Extend validity -> persists updated valid_upto back to gst_e_waybill_log (moves from Expiring Soon to Active)
+  const ext = await call('POST', '/documents/sales_invoice/EWB-EXP-SOON/e-waybill/extend', {
+    current_place: 'Salem',
+    current_state: 'Tamil Nadu',
+    current_pincode: '636001',
+    remaining_distance: 40,
+    consignment_status: 'In Movement',
+    reason: 'Natural Calamity',
+    valid_upto: '2026-11-25T10:00:00Z',
+  });
+  assert.equal(ext.status, 200);
+
+  const valAfter = await call('GET', '/e-waybills/validity');
+  assert.equal(valAfter.status, 200);
+  const updatedItem = valAfter.body.items.find((x) => x.name === 'EWB-EXP-SOON');
+  assert.equal(updatedItem.validity_state, 'Active');
+});
+
+test('Gap #59: e-Waybill status sync, GetEwayBillsByDate, chronological history, and external portal cancel detection', async () => {
+  await call('POST', '/documents', inv({
+    name: 'EWB-SYNC-1',
+    items: [goods],
+    transport: { mode_of_transport: 'Road', vehicle_no: 'TN47AA1010', distance: 60 },
+  }));
+  const gen = await call('POST', '/documents/sales_invoice/EWB-SYNC-1/e-waybill');
+  assert.equal(gen.status, 200);
+  const ewbNo = String(gen.body.ewaybill);
+
+  // Update Part-B vehicle so timeline has multiple events
+  const veh = await call('POST', '/documents/sales_invoice/EWB-SYNC-1/e-waybill/vehicle', {
+    vehicle_no: 'TN47BB2020',
+    mode_of_transport: 'Road',
+    place_of_change: 'Madurai',
+    state: 'Tamil Nadu',
+    reason: 'Due to Trans Shipment',
+  });
+  assert.equal(veh.status, 200);
+
+  // Sync single e-Waybill via NIC GetEwayBill
+  const singleSync = await call('POST', '/documents/sales_invoice/EWB-SYNC-1/e-waybill/sync');
+  assert.equal(singleSync.status, 200);
+  assert.equal(singleSync.body.synced, true);
+  assert.equal(singleSync.body.portal_status, 'ACT');
+
+  // Seed a counterparty portal-only EWB on mock NIC for 25/11/2026 & call sync-by-date
+  nic.state.ewbs.set('391999888777', {
+    ewbNo: 391999888777,
+    ewayBillDate: '25/11/2026 09:30:00 AM',
+    genDateDmy: '25/11/2026',
+    validUpto: '2026-11-26 23:59:00',
+    status: 'ACT',
+    genGstin: '29AAFCA7488L1ZW',
+    docNo: 'SUP-9001',
+    docDate: '2026-11-25',
+    totInvValue: 18500,
+    vehicleNo: 'KA01CC3344',
+    VehiclListDetails: [],
+  });
+
+  const dateSync = await call('POST', '/e-waybills/sync-by-date', { date: '2026-11-25' });
+  assert.equal(dateSync.status, 200);
+  assert.ok(dateSync.body.total_fetched >= 1);
+  assert.ok(dateSync.body.portal_only >= 1);
+
+  // Full tracker lists both local and portal-only EWBs
+  const tracker = await call('GET', '/e-waybills');
+  assert.equal(tracker.status, 200);
+  assert.ok(tracker.body.summary.portal_only >= 1);
+  assert.ok(tracker.body.items.some((x) => x.ewaybill === ewbNo));
+  assert.ok(tracker.body.items.some((x) => x.ewaybill === '391999888777' && x.source === 'portal_only'));
+
+  // Chronological history includes Generated, Part-B, and Portal Synced
+  const hist = await call('GET', `/e-waybills/${ewbNo}/history`);
+  assert.equal(hist.status, 200);
+  assert.equal(hist.body.ewaybill, ewbNo);
+  assert.ok(hist.body.timeline.length >= 2);
+
+  // Simulate external portal cancellation -> status-sync reconciles doc & emits alert
+  const existingPortalRow = nic.state.ewbs.get(ewbNo);
+  nic.state.ewbs.set(ewbNo, { ...existingPortalRow, status: 'CNL' });
+
+  const fullSync = await call('POST', '/e-waybills/status-sync', { date: '2026-11-25' });
+  assert.equal(fullSync.status, 200);
+  assert.ok(fullSync.body.external_cancellations >= 1);
+
+  const docAfter = await call('GET', '/documents/sales_invoice/EWB-SYNC-1');
+  assert.equal(docAfter.body.e_waybill_status, 'Cancelled');
+  assert.equal(docAfter.body.ewaybill, '');
 });

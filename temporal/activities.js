@@ -23,6 +23,7 @@ async function throwNonRetryableIfValidation(err) {
   throw err;
 }
 import { buildBooksMismatchNotifyHook, generateAllDueReminders } from '../src/service/notifications.js';
+import { runEwbExpiryWatch, runEwbStatusSync } from '../src/service/ewaybillMonitor.js';
 import {
   initMonthEndRun,
   stepBooksCheck,
@@ -130,6 +131,29 @@ export const createActivities = (deps) => (
     scanDuplicatesActivity: async (orgIds) => {
       console.log(`[Temporal Activity] scanDuplicates started for orgIds=${JSON.stringify(orgIds)}`);
       return runNightlyDuplicateScan({ repo: deps.repo, orgIds });
+    },
+    ewbExpiryWatchActivity: async (orgIds) => {
+      console.log(`[Temporal Activity] ewbExpiryWatch started for orgIds=${JSON.stringify(orgIds)}`);
+      const res = await runEwbExpiryWatch({
+        repo: deps.repo,
+        orgIds,
+        sendEmail: deps.sendEmail,
+        notify: deps.notify,
+      });
+      console.log(`[Temporal Activity] ewbExpiryWatch finished -> total_alerts=${res.total_alerts}`);
+      return res;
+    },
+    ewbStatusSyncActivity: async (orgIds) => {
+      console.log(`[Temporal Activity] ewbStatusSync started for orgIds=${JSON.stringify(orgIds)}`);
+      const res = await runEwbStatusSync({
+        repo: deps.repo,
+        orgIds,
+        portalFor: deps.portalFor,
+        sendEmail: deps.sendEmail,
+        notify: deps.notify,
+      });
+      console.log(`[Temporal Activity] ewbStatusSync finished -> total_synced=${res.total_synced}, portal_fetched=${res.total_portal_fetched}`);
+      return res;
     },
     autoCancelActivity: async ({ orgId, docType, name, fy, reason, remark }) => {
       const doc = await deps.repo.getDocument(orgId, docType, name, fy);

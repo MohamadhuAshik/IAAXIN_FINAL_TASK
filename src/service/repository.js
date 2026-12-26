@@ -35,6 +35,7 @@ export class MongoRepository {
     this.approvals = db.collection('gst_approvals');
     this.challans = db.collection('gst_challans');
     this.bulkJobs = db.collection('gst_bulk_jobs');
+    this.transporters = db.collection('gst_transporters');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -77,6 +78,10 @@ export class MongoRepository {
     await this.bulkJobs.createIndexes([
       { key: { org_id: 1, job_id: 1 }, unique: true, name: 'bulk_job_unique' },
       { key: { org_id: 1, created_at: -1 }, name: 'bulk_job_recent' },
+    ]);
+    await this.transporters.createIndexes([
+      { key: { org_id: 1, transporter_id: 1 }, unique: true, name: 'transporter_unique' },
+      { key: { org_id: 1, is_active: 1, transporter_name: 1 }, name: 'transporter_active' },
     ]);
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
@@ -149,6 +154,9 @@ export class MongoRepository {
   async listReturns(orgId, query = {}) { return this.returns.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).toArray(); }
   async getReturn(orgId, returnType, gstin, period) { return this.returns.findOne({ org_id: orgId, return_type: returnType, gstin, period }, { projection: { _id: 0 } }); }
   async logApi(entry) { await this.apiLog.insertOne({ ...entry, created_at: new Date() }); }
+  async listApiLogs(orgId, query = {}, limit = 200) {
+    return this.apiLog.find({ orgId, ...query }, { projection: { _id: 0 } }).sort({ created_at: -1 }).limit(limit).toArray();
+  }
   async getGstin(gstin) { return this.gstin.findOne({ gstin }, { projection: { _id: 0 } }); }
   async saveGstin(info) { await this.gstin.updateOne({ gstin: info.gstin }, { $set: { ...info, modified: new Date() } }, { upsert: true }); }
   async getGstinRegistration(orgId, gstin) { return this.gstinRegistry.findOne({ org_id: orgId, gstin }, { projection: { _id: 0 } }); }
@@ -321,12 +329,34 @@ export class MongoRepository {
     );
     return this.getBulkJob(orgId, jobId);
   }
+
+  // ---- Transporters Master ----
+  async getTransporter(orgId, transporterId) {
+    return this.transporters.findOne({ org_id: orgId, transporter_id: transporterId }, { projection: { _id: 0 } });
+  }
+  async listTransporters(orgId, query = {}) {
+    return this.transporters.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ transporter_name: 1, transporter_id: 1 }).toArray();
+  }
+  async saveTransporter(orgId, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    const now = new Date();
+    await this.transporters.updateOne(
+      { org_id: orgId, transporter_id: data.transporter_id },
+      { $set: { ...data, org_id: orgId, modified: now }, $setOnInsert: { creation: now } },
+      { upsert: true },
+    );
+    return this.getTransporter(orgId, data.transporter_id);
+  }
+  async deleteTransporter(orgId, transporterId) {
+    const r = await this.transporters.deleteOne({ org_id: orgId, transporter_id: transporterId });
+    return { deleted: r.deletedCount > 0 };
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
   // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), challans: new Map(), bulkJobs: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), challans: new Map(), bulkJobs: new Map(), transporters: new Map(), inward: new Map() }; this.seq = 0; }
   async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
@@ -355,7 +385,14 @@ export class MemoryRepository {
     const hit = this.s.einv.find((r) => r.org_id === o && r.irn === irn);
     return hit ? structuredClone(hit) : null;
   }
-  async logEWaybill(o, e) { this.s.ewb.push({ ...e, org_id: o }); }
+  async logEWaybill(o, e) {
+    const idx = e.e_waybill_number ? this.s.ewb.findIndex((r) => r.org_id === o && r.e_waybill_number === e.e_waybill_number) : -1;
+    if (idx >= 0) {
+      this.s.ewb[idx] = { ...this.s.ewb[idx], ...e, org_id: o, modified: new Date() };
+    } else {
+      this.s.ewb.push({ ...e, org_id: o, modified: new Date() });
+    }
+  }
   async listEWaybills(o, q = {}) {
     const byNo = new Map();
     for (const row of this.s.ewb) {
@@ -366,7 +403,15 @@ export class MemoryRepository {
   async saveReturn(o, r) { this.s.returns.set(`${o}|${r.return_type}|${r.gstin}|${r.period}`, { ...r, org_id: o }); }
   async listReturns(o, q = {}) { return structuredClone([...this.s.returns.values()].filter((r) => r.org_id === o && Object.entries(q).every(([k, v]) => r[k] === v))); }
   async getReturn(o, t, g, p) { return structuredClone(this.s.returns.get(`${o}|${t}|${g}|${p}`) ?? null); }
-  async logApi(e) { this.s.api.push(e); }
+  async logApi(e) { this.s.api.push({ ...e, created_at: e.created_at || new Date() }); }
+  async listApiLogs(o, q = {}, limit = 200) {
+    return structuredClone(
+      this.s.api
+        .filter((r) => r.orgId === o && this.#match(r, q))
+        .sort((a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime())
+        .slice(0, limit),
+    );
+  }
   async getGstin(g) { return this.s.gstin.get(g) ?? null; }
   async saveGstin(i) { this.s.gstin.set(i.gstin, i); }
   async getGstinRegistration(o, g) { return structuredClone(this.s.gstinRegistry.get(`${o}|${g}`) ?? null); }
@@ -543,6 +588,28 @@ export class MemoryRepository {
     const doc = { creation: prev.creation || now, created_at: prev.created_at || data.created_at || now, ...structuredClone(data), org_id: o, job_id: jobId, modified: now };
     this.s.bulkJobs.set(k, doc);
     return structuredClone(doc);
+  }
+  async getTransporter(o, id) {
+    return structuredClone(this.s.transporters.get(`${o}|${id}`) ?? null);
+  }
+  async listTransporters(o, q = {}) {
+    return structuredClone(
+      [...this.s.transporters.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => String(a.transporter_name || a.transporter_id).localeCompare(String(b.transporter_name || b.transporter_id))),
+    );
+  }
+  async saveTransporter(o, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    const k = `${o}|${data.transporter_id}`;
+    const prev = this.s.transporters.get(k) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, ...structuredClone(data), org_id: o, modified: now };
+    this.s.transporters.set(k, doc);
+    return structuredClone(doc);
+  }
+  async deleteTransporter(o, id) {
+    return { deleted: this.s.transporters.delete(`${o}|${id}`) };
   }
 
   #match(row, q) {

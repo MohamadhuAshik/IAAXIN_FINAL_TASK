@@ -39,7 +39,7 @@ export async function generateEInvoice({ repo, orgId, doc, settings, api, today 
     is_cancelled: false,
     archived_at: nowIso,
   });
-  if (result.EwbNo) await repo.logEWaybill(orgId, { e_waybill_number: String(result.EwbNo), e_waybill_date: result.EwbDt, valid_upto: result.EwbValidTill, reference_name: doc.name, with_irn: true });
+  if (result.EwbNo) await repo.logEWaybill(orgId, { e_waybill_number: String(result.EwbNo), e_waybill_date: result.EwbDt, valid_upto: result.EwbValidTill, reference_name: doc.name, with_irn: true, is_cancelled: false });
   return { irn, ack_no: result.AckNo ?? result.Desc?.AckNo, signed_qr_code: result.SignedQRCode, ewaybill: result.EwbNo ?? null, duplicate: result.error_code === '2150' };
 }
 
@@ -51,7 +51,7 @@ export async function generateEWaybill({ repo, orgId, doc, settings, api, today 
   // ignored portal codes (e.g. 604: already generated for this document number) come back without a number
   if (!no) throw new GstApiError(result.error_message || 'e-Waybill number not returned', { api: 'e-Waybill', codes: result.error_code ? [result.error_code] : [], response: result });
   await repo.updateDocument(orgId, doc, { ewaybill: String(no), e_waybill_status: 'Generated' });
-  await repo.logEWaybill(orgId, { e_waybill_number: String(no), e_waybill_date: result.ewayBillDate ?? result.EwbDt, valid_upto: result.validUpto ?? result.EwbValidTill, reference_name: doc.name });
+  await repo.logEWaybill(orgId, { e_waybill_number: String(no), e_waybill_date: result.ewayBillDate ?? result.EwbDt, valid_upto: result.validUpto ?? result.EwbValidTill, reference_name: doc.name, is_cancelled: false });
   return { ewaybill: String(no), valid_upto: result.validUpto ?? result.EwbValidTill ?? null, distance: result.distance ?? null };
 }
 

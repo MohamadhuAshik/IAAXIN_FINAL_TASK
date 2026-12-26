@@ -35,6 +35,17 @@ import { buildInvoicePdfBuffer, buildQrPayload } from '../exports/invoicePdf.js'
 import { encodeQrMatrix, qrMatrixToSvg } from '../exports/qrCode.js';
 import { searchHsn } from './hsn.js';
 import { assertNoSecrets, mapPortalGstinInfo, mergeEffectiveSettings, normalizeGstinRegistration } from './gstinRegistry.js';
+import { lookupTransporterFromPortal, normalizeTransporterPayload } from './transporters.js';
+import {
+  appendEwbHistory,
+  getEWaybillHistory,
+  listEwbTracker,
+  listEwbValidity,
+  runEwbExpiryWatch,
+  runEwbStatusSync,
+  syncEWaybillByNumber,
+  syncEWaybillsByDate,
+} from './ewaybillMonitor.js';
 import { extendCalendarDueDate, generateCalendarForOrg, listCalendarWithSummary, updateCalendarStatus } from './calendar.js';
 import { createNotice, deleteNoticeById, getNoticeById, listNoticesWithSummary, updateNotice } from './notices.js';
 import { emitAlert, generateAllDueReminders, listNotificationsWithSummary, markAlertRead, markAllAlertsRead } from './notifications.js';
@@ -217,6 +228,56 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     const out = await repo.deleteGstinRegistration(req.orgId, gstin);
     if (!out.deleted) throw new GstValidationError('NOT_FOUND', `GSTIN ${gstin} is not registered for this organisation`);
     res.json({ deleted: true, gstin });
+  }));
+
+  // ---------- Transporters Master & NIC Lookup (Gap #55 / Build Plan #17) ----------
+  r.get('/transporters', ah(async (req, res) => {
+    const q = {};
+    if (req.query.active !== undefined) q.is_active = req.query.active === 'true';
+    const items = await repo.listTransporters(req.orgId, q);
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const filtered = search
+      ? items.filter((t) => [t.transporter_id, t.transporter_name, t.legal_name, t.trade_name, t.state, t.default_vehicle_no]
+        .filter(Boolean).some((v) => String(v).toLowerCase().includes(search)))
+      : items;
+    res.json(filtered);
+  }));
+
+  r.get('/transporters/lookup', ah(async (req, res) => {
+    const trnNo = String(req.query.trn_no || req.query.transporter_id || '').trim();
+    const save = req.query.save === 'true';
+    const settings = await settingsOf(req.orgId);
+    const api = await portal(req.orgId, settings);
+    res.json(await lookupTransporterFromPortal({ repo, orgId: req.orgId, trnNo, api, save, now: now() }));
+  }));
+
+  r.get('/transporters/:id', ah(async (req, res) => {
+    const id = validateGstin(req.params.id, { label: 'Transporter ID', isTransporterId: true });
+    const entry = await repo.getTransporter(req.orgId, id);
+    if (!entry) throw new GstValidationError('NOT_FOUND', `Transporter ${id} not found`);
+    res.json(entry);
+  }));
+
+  r.post('/transporters', ah(async (req, res) => {
+    const normalized = normalizeTransporterPayload(null, req.body || {});
+    const existing = await repo.getTransporter(req.orgId, normalized.transporter_id);
+    const merged = existing ? normalizeTransporterPayload(normalized.transporter_id, req.body || {}, existing) : normalized;
+    const saved = await repo.saveTransporter(req.orgId, merged);
+    res.status(201).json(saved);
+  }));
+
+  r.put('/transporters/:id', ah(async (req, res) => {
+    const id = validateGstin(req.params.id, { label: 'Transporter ID', isTransporterId: true });
+    const existing = await repo.getTransporter(req.orgId, id);
+    const normalized = normalizeTransporterPayload(id, req.body || {}, existing);
+    res.json(await repo.saveTransporter(req.orgId, normalized));
+  }));
+
+  r.delete('/transporters/:id', ah(async (req, res) => {
+    const id = validateGstin(req.params.id, { label: 'Transporter ID', isTransporterId: true });
+    const out = await repo.deleteTransporter(req.orgId, id);
+    if (!out.deleted) throw new GstValidationError('NOT_FOUND', `Transporter ${id} not found`);
+    res.json({ deleted: true, transporter_id: id });
   }));
 
   // ---------- Compliance calendar (Phase 1, Build Plan #9) ----------
@@ -621,16 +682,192 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     const d = await load(req);
     assertEWaybillDoctype(d);
     const settings = await settingsOf(req.orgId, d.company_gstin);
-    const data = build(new EWaybillData(d, settings, opts()), req.body || {}, now());
+    const b = req.body || {};
+    const transportPatch = {};
+    if (path === 'vehicle') {
+      for (const k of ['vehicle_no', 'mode_of_transport', 'gst_vehicle_type']) {
+        if (b[k] !== undefined && b[k] !== '') {
+          transportPatch[k] = k === 'vehicle_no' ? String(b[k]).trim().toUpperCase() : b[k];
+        }
+      }
+      for (const k of ['lr_no', 'lr_date']) {
+        if (b[k] !== undefined) {
+          const val = String(b[k] ?? '').trim();
+          transportPatch[k] = val || null;
+        }
+      }
+      if (b.place_of_change !== undefined && String(b.place_of_change).trim()) {
+        transportPatch.place_of_change = String(b.place_of_change).trim();
+      }
+      if (b.state !== undefined && String(b.state).trim()) {
+        transportPatch.part_b_state = String(b.state).trim();
+      }
+    }
+    const existingLogs = d.ewaybill && repo.listEWaybills
+      ? await repo.listEWaybills(req.orgId, { e_waybill_number: String(d.ewaybill) })
+      : [];
+    const effectiveValidUpto = (b.valid_upto !== undefined && b.valid_upto !== '')
+      ? b.valid_upto
+      : existingLogs?.[0]?.valid_upto;
+    const effectiveDoc = Object.keys(transportPatch).length > 0
+      ? { ...d, transport: { ...(d.transport || {}), ...transportPatch } }
+      : d;
+    const data = build(new EWaybillData(effectiveDoc, settings, opts()), { ...b, valid_upto: effectiveValidUpto }, now());
     const { ewaybill } = await portal(req.orgId, settings);
     const result = await ewaybill[call](data);
-    if (path === 'cancel') await repo.updateDocument(req.orgId, d, { ewaybill: '' });
+    if (path === 'cancel') {
+      await repo.updateDocument(req.orgId, d, { ewaybill: '', e_waybill_status: 'Cancelled' });
+      if (d.ewaybill) {
+        await repo.logEWaybill(req.orgId, {
+          e_waybill_number: String(d.ewaybill),
+          portal_status: 'CNL',
+          is_cancelled: true,
+          history: appendEwbHistory(existingLogs?.[0]?.history, {
+            event_type: 'Cancelled',
+            timestamp: now().toISOString(),
+            summary: `Cancelled (${b.reason || 'Reason'}${b.remark ? `: ${b.remark}` : ''})`,
+            details: { reason: b.reason, remark: b.remark },
+          }),
+        });
+      }
+    }
+    if (path === 'vehicle' && Object.keys(transportPatch).length > 0) {
+      await repo.updateDocument(req.orgId, d, { transport: effectiveDoc.transport });
+    }
+    if (path === 'extend' && result?.validUpto && d.ewaybill) {
+      const nextExt = Number(existingLogs?.[0]?.extended_times || 0) + 1;
+      await repo.logEWaybill(req.orgId, {
+        e_waybill_number: String(d.ewaybill),
+        valid_upto: result.validUpto,
+        extended_times: nextExt,
+        history: appendEwbHistory(existingLogs?.[0]?.history, {
+          event_type: 'Validity Extended',
+          timestamp: now().toISOString(),
+          summary: `Validity extended to ${result.validUpto} (${b.reason || 'Others'})`,
+          details: { valid_upto: result.validUpto, remaining_distance: b.remaining_distance, reason: b.reason },
+        }),
+      });
+    } else if (path === 'vehicle' && d.ewaybill && repo.logEWaybill) {
+      const vehPatch = {
+        e_waybill_number: String(d.ewaybill),
+        portal_vehicle_no: effectiveDoc.transport?.vehicle_no || null,
+        history: appendEwbHistory(existingLogs?.[0]?.history, {
+          event_type: 'Vehicle Updated (Part-B)',
+          timestamp: now().toISOString(),
+          summary: `${effectiveDoc.transport?.mode_of_transport || 'Road'} ${effectiveDoc.transport?.vehicle_no || ''} at ${b.place_of_change || ''}`.trim(),
+          details: { ...transportPatch, place_of_change: b.place_of_change, state: b.state, reason: b.reason },
+        }),
+      };
+      if (result?.validUpto && !existingLogs?.[0]?.valid_upto) {
+        vehPatch.valid_upto = result.validUpto;
+      }
+      await repo.logEWaybill(req.orgId, vehPatch);
+    }
+    if (path === 'transporter' && data.transporterId) {
+      await repo.updateDocument(req.orgId, d, {
+        transport: {
+          ...(d.transport || {}),
+          gst_transporter_id: data.transporterId,
+          ...(b.transporter_name ? { transporter_name: b.transporter_name } : {}),
+        },
+      });
+      if (d.ewaybill && repo.logEWaybill) {
+        await repo.logEWaybill(req.orgId, {
+          e_waybill_number: String(d.ewaybill),
+          portal_transporter_id: data.transporterId,
+          history: appendEwbHistory(existingLogs?.[0]?.history, {
+            event_type: 'Transporter Updated',
+            timestamp: now().toISOString(),
+            summary: `Transporter updated to ${data.transporterId}${b.transporter_name ? ` (${b.transporter_name})` : ''}`,
+            details: { transporter_id: data.transporterId, transporter_name: b.transporter_name || null },
+          }),
+        });
+      }
+    }
     res.json({ ok: true, result });
   }));
   ewbAction('cancel', (e, b, n) => e.getDataForCancellation(b, { createdOn: b.created_on, now: n }), 'cancelEWaybill');
   ewbAction('vehicle', (e, b, n) => e.getUpdateVehicleData(b, { validUpto: b.valid_upto, now: n }), 'updateVehicleInfo');
   ewbAction('transporter', (e, b, n) => e.getUpdateTransporterData(b, { validUpto: b.valid_upto, now: n }), 'updateTransporter');
   ewbAction('extend', (e, b, n) => e.getExtendValidityData(b, { validUpto: b.valid_upto, now: n }), 'extendValidity');
+
+  // ---------- e-Waybill Validity Tracking & Expiry Watch (Gap #58 / Build Plan #16) ----------
+  r.get('/e-waybills/validity', ah(async (req, res) => {
+    const warnHours = req.query.warn_hours ? Number(req.query.warn_hours) : 8;
+    res.json(await listEwbValidity(repo, req.orgId, {
+      companyGstin: req.query.company_gstin || undefined,
+      status: req.query.status || undefined,
+      warnHours: Number.isFinite(warnHours) && warnHours > 0 ? warnHours : 8,
+      now: now(),
+    }));
+  }));
+
+  r.post('/e-waybills/expiry-watch', ah(async (req, res) => {
+    const warnHours = req.body?.warn_hours ? Number(req.body.warn_hours) : 8;
+    res.json(await runEwbExpiryWatch({
+      repo,
+      orgIds: [req.orgId],
+      warnHours: Number.isFinite(warnHours) && warnHours > 0 ? warnHours : 8,
+      now: now(),
+    }));
+  }));
+
+  // ---------- e-Waybill Status Monitoring & History (Gap #59 / Build Plan #16) ----------
+  r.get('/e-waybills', ah(async (req, res) => {
+    const warnHours = req.query.warn_hours ? Number(req.query.warn_hours) : 8;
+    res.json(await listEwbTracker(repo, req.orgId, {
+      companyGstin: req.query.company_gstin || undefined,
+      status: req.query.status || undefined,
+      fromDate: req.query.from_date || undefined,
+      toDate: req.query.to_date || undefined,
+      search: req.query.search || undefined,
+      warnHours: Number.isFinite(warnHours) && warnHours > 0 ? warnHours : 8,
+      now: now(),
+    }));
+  }));
+
+  r.get('/e-waybills/:ewbNo/history', ah(async (req, res) => {
+    res.json(await getEWaybillHistory(repo, req.orgId, req.params.ewbNo, { now: now() }));
+  }));
+
+  r.post('/documents/:docType/:name/e-waybill/sync', ah(async (req, res) => {
+    const doc = await load(req);
+    assertEWaybillDoctype(doc);
+    const settings = await settingsOf(req.orgId, doc.company_gstin);
+    const api = await portal(req.orgId, settings);
+    res.json(await syncEWaybillByNumber({
+      repo,
+      orgId: req.orgId,
+      doc,
+      ewbNo: req.body?.ewaybill || doc.ewaybill,
+      api,
+      now: now(),
+    }));
+  }));
+
+  r.post('/e-waybills/sync-by-date', ah(async (req, res) => {
+    const settings = await settingsOf(req.orgId, req.body?.company_gstin);
+    const api = await portal(req.orgId, settings);
+    res.json(await syncEWaybillsByDate({
+      repo,
+      orgId: req.orgId,
+      date: req.body?.date || now(),
+      api,
+      companyGstin: req.body?.company_gstin || undefined,
+      now: now(),
+    }));
+  }));
+
+  r.post('/e-waybills/status-sync', ah(async (req, res) => {
+    res.json(await runEwbStatusSync({
+      repo,
+      orgIds: [req.orgId],
+      portalFor: portal,
+      date: req.body?.date || now(),
+      syncByDate: req.body?.sync_by_date !== false,
+      now: now(),
+    }));
+  }));
 
   // ---------- Bulk e-Invoice / e-Waybill Generation (Gap #24 / Build Plan #14) ----------
   r.get('/e-invoice/bulk', ah(async (req, res) => {

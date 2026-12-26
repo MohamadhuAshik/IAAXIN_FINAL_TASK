@@ -43,11 +43,15 @@ export async function ensureNightlySchedule({
   booksCheckCron = process.env.BOOKS_CHECK_CRON || '30 1 * * *',
   monthEndCron = process.env.TEMPORAL_MONTH_END_CRON || '0 10 1 * *',
   duplicateScanCron = process.env.TEMPORAL_DUPLICATE_CRON || '0 2 * * *',
+  ewbExpiryCron = process.env.TEMPORAL_EWB_EXPIRY_CRON || '0 * * * *',
+  ewbStatusSyncCron = process.env.TEMPORAL_EWB_STATUS_CRON || '15 2 * * *',
   //testing
   // reminderCron = process.env.TEMPORAL_REMINDER_CRON || '*/3 * * * *',
   // booksCheckCron = process.env.BOOKS_CHECK_CRON || '*/3 * * * *',
   // monthEndCron = process.env.TEMPORAL_MONTH_END_CRON || '*/3 * * * *',
   //  duplicateScanCron = process.env.TEMPORAL_DUPLICATE_CRON || '*/3 ** * *',
+  //  ewbExpiryCron = process.env.TEMPORAL_EWB_EXPIRY_CRON || '0 * * * *',
+  // ewbStatusSyncCron = process.env.TEMPORAL_EWB_STATUS_CRON || '15 2 * * *',
   triggerRemindersNow = false,
 }) {
   const client = new Client({ connection: await Connection.connect({ address }), namespace });
@@ -89,6 +93,20 @@ export async function ensureNightlySchedule({
     scheduleId: 'gst-duplicate-scan',
     cronExpression: duplicateScanCron,
     workflowType: 'duplicateScan',
+    orgIds,
+  });
+
+  await upsertCronSchedule(client, {
+    scheduleId: 'gst-ewb-expiry-watch',
+    cronExpression: ewbExpiryCron,
+    workflowType: 'ewbExpiryWatch',
+    orgIds,
+  });
+
+  await upsertCronSchedule(client, {
+    scheduleId: 'gst-ewb-status-sync',
+    cronExpression: ewbStatusSyncCron,
+    workflowType: 'ewbStatusSync',
     orgIds,
   });
 

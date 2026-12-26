@@ -8,6 +8,7 @@ dotenv.config()
 import {
   MongoRepository,
   createGstRouter,
+  ensureCollections,
 } from '@nde/gst-core';
 import { buildPortalForFromEnv } from './src/portal/factory.js';
 
@@ -61,7 +62,7 @@ async function startServer() {
     const db = client.db(MONGODB_DB);
     const repo = new MongoRepository(db);
 
-    await repo.ensureIndexes();
+    await ensureCollections(db);
 
     const portalFor = await buildPortalFor(repo);
     const temporalClientFor = await buildTemporalClientFor();

@@ -133,6 +133,12 @@ export async function duplicateScan(orgIds) {
   return a.scanDuplicatesActivity(orgIds);
 }
 
+/** Gap #58 / Temporal #5: Hourly scan of e-Waybills expiring within ±8h extend window. */
+export async function ewbExpiryWatch(orgIds) { return a.ewbExpiryWatchActivity(orgIds); }
+
+/** Gap #59 / Temporal #6: Nightly e-Waybill portal status sync and history refresh. */
+export async function ewbStatusSync(orgIds) { return a.ewbStatusSyncActivity(orgIds); }
+
 /** Auto-cancel IRN (within 24h portal window) and cancel document. */
 export async function autoCancel(params) {
   return a.autoCancelActivity(params);
