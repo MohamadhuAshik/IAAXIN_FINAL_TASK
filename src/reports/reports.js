@@ -168,8 +168,6 @@ export function ewayBillRegister(docs, ewbLogs = [], { companyGstin, fromDate, t
   const tomorrowDt = new Date(`${todayIso}T00:00:00Z`);
   tomorrowDt.setUTCDate(tomorrowDt.getUTCDate() + 1);
   const tomorrowIso = tomorrowDt.toISOString().slice(0, 10);
-  console.log("ewbLogs", ewbLogs)
-  console.log("docs", docs)
   const byEwbNo = new Map();
   const byDocName = new Map();
   for (const log of ewbLogs) {

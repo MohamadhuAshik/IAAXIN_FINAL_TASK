@@ -220,3 +220,38 @@ test('Month-End Temporal signal dispatch when temporalClientFor is wired', async
   assert.equal(sig.body.signalled, 'approve');
   assert.ok(events.some((e) => e.type === 'signal' && e.signalName === 'approve'));
 });
+
+test('Month-End finalize handles Quarterly (QRMP) mid-quarter period using IFF without GSTR1 NOT_FOUND', async () => {
+  await call('PUT', '/gstins/06JKLMN0123Q1ZU', {
+    branch_name: 'Haryana Branch',
+    legal_name: 'Acme Haryana',
+    filing_frequency: 'Quarterly',
+    is_active: true,
+  });
+
+  const started = await call('POST', '/month-end/start', {
+    gstin: '06JKLMN0123Q1ZU',
+    period: '112026',
+    simulate_portal: true,
+    require_otp: false,
+    require_evc: true,
+  });
+  assert.equal(started.status, 201, JSON.stringify(started.body));
+
+  const approved = await call('POST', '/month-end/06JKLMN0123Q1ZU/112026/approve', {
+    approver: 'Finance Lead',
+  });
+  assert.equal(approved.status, 200);
+  assert.equal(approved.body.status, 'EvcRequired');
+
+  const evcRes = await call('POST', '/month-end/06JKLMN0123Q1ZU/112026/evc', {
+    evc: '12345',
+    pan: 'JKLMN0123Q',
+  });
+  assert.equal(evcRes.status, 200, JSON.stringify(evcRes.body));
+  assert.equal(evcRes.body.status, 'Completed');
+
+  const cal = await call('GET', '/calendar?gstin=06JKLMN0123Q1ZU&period=112026');
+  assert.equal(cal.status, 200);
+  assert.ok(cal.body.items.some((e) => e.return_type === 'IFF' && e.status === 'Filed'));
+});

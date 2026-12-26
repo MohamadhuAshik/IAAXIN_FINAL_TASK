@@ -401,7 +401,7 @@ export async function stepPrepareDrafts(repo, orgId, { gstin, period, advancesRe
     tolerance: 1,
     settingsOf: (o, g) => settingsOf(repo, o, g),
   });
-  const row = g1Vs3b.rows?.[0] || {};
+  const row = g1Vs3b.periods?.[0] || g1Vs3b.rows?.[0] || {};
   const liabilitySummary = computeLiabilitySummary(gstr3bJson);
 
   const exceptions = (existing?.exceptions || []).filter((e) => e.code !== 'GSTR1_VS_3B_MISMATCH');
@@ -409,7 +409,7 @@ export async function stepPrepareDrafts(repo, orgId, { gstin, period, advancesRe
     exceptions.push({
       code: 'GSTR1_VS_3B_MISMATCH',
       severity: 'critical',
-      message: `GSTR-1 vs 3B variance of ${row.difference?.total_tax ?? 0} in tax liability`,
+      message: `GSTR-1 vs 3B variance of ${row.difference?.total_tax ?? row.diff?.total_tax ?? 0} in tax liability`,
     });
   }
 
@@ -423,10 +423,10 @@ export async function stepPrepareDrafts(repo, orgId, { gstin, period, advancesRe
       invoice_count: docs.filter((d) => d.doc_type === 'sales_invoice' && (d.docstatus ?? 1) === 1).length,
     },
     gstr1_vs_3b_summary: {
-      status: row.status || 'Matched',
+      status: row.status || 'No Data',
       gstr1_total_tax: row.gstr1?.total_tax ?? 0,
       gstr3b_total_tax: row.gstr3b?.total_tax ?? 0,
-      difference_total_tax: row.difference?.total_tax ?? 0,
+      difference_total_tax: row.difference?.total_tax ?? row.diff?.total_tax ?? 0,
     },
     liability_summary: liabilitySummary,
     exceptions,
@@ -715,31 +715,40 @@ export async function stepFinalize(repo, orgId, { gstin, period, today = new Dat
     throw new GstValidationError('NOT_FOUND', `No month-end close found for ${cleanGstin} (${cleanPeriod})`);
   }
 
-  const cal1 = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR1', cleanPeriod);
-  const cal3b = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR3B', cleanPeriod);
-  if (!cal1 || !cal3b) {
-    await generateCalendarForOrg(repo, orgId, { periods: [cleanPeriod], gstins: [cleanGstin], today });
+  let cal1 = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR1', cleanPeriod);
+  let calIff = !cal1 ? await repo.getCalendarEntry(orgId, cleanGstin, 'IFF', cleanPeriod) : null;
+  let cal3b = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR3B', cleanPeriod);
+  let calCmp = await repo.getCalendarEntry(orgId, cleanGstin, 'CMP08', cleanPeriod);
+  let cal6 = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR6', cleanPeriod);
+  if (!cal1 && !calIff && !cal3b && !calCmp && !cal6) {
+    await generateCalendarForOrg(repo, orgId, { periods: [cleanPeriod], gstin: cleanGstin, today });
+    cal1 = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR1', cleanPeriod);
+    calIff = !cal1 ? await repo.getCalendarEntry(orgId, cleanGstin, 'IFF', cleanPeriod) : null;
+    cal3b = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR3B', cleanPeriod);
+    calCmp = await repo.getCalendarEntry(orgId, cleanGstin, 'CMP08', cleanPeriod);
+    cal6 = await repo.getCalendarEntry(orgId, cleanGstin, 'GSTR6', cleanPeriod);
   }
 
   const filedIso = toIsoDate(today);
-  await updateCalendarStatus(repo, orgId, {
-    gstin: cleanGstin,
-    returnType: 'GSTR1',
-    period: cleanPeriod,
-    status: 'Filed',
-    filedOn: filedIso,
-    ackNum: existing.gstr1_ack_num,
-    today,
-  });
-  await updateCalendarStatus(repo, orgId, {
-    gstin: cleanGstin,
-    returnType: 'GSTR3B',
-    period: cleanPeriod,
-    status: 'Filed',
-    filedOn: filedIso,
-    ackNum: existing.gstr3b_ack_num,
-    today,
-  });
+  const filedTargets = [
+    [cal1, 'GSTR1', existing.gstr1_ack_num],
+    [calIff, 'IFF', existing.gstr1_ack_num],
+    [cal3b, 'GSTR3B', existing.gstr3b_ack_num],
+    [calCmp, 'CMP08', existing.gstr3b_ack_num || existing.gstr1_ack_num],
+    [cal6, 'GSTR6', existing.gstr1_ack_num || existing.gstr3b_ack_num],
+  ];
+  for (const [entry, returnType, ackNum] of filedTargets) {
+    if (!entry) continue;
+    await updateCalendarStatus(repo, orgId, {
+      gstin: cleanGstin,
+      returnType,
+      period: cleanPeriod,
+      status: 'Filed',
+      filedOn: filedIso,
+      ackNum,
+      today,
+    });
+  }
 
   const completed = await repo.saveApproval(orgId, {
     ...existing,
@@ -750,7 +759,7 @@ export async function stepFinalize(repo, orgId, { gstin, period, today = new Dat
       action: 'completed',
       step: 'completed',
       status: 'Completed',
-      note: 'Compliance Calendar marked Filed for GSTR-1 & GSTR-3B',
+      note: 'Compliance Calendar marked Filed',
     }),
   });
 
