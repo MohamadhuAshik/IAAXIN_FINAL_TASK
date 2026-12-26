@@ -10,7 +10,7 @@ import {
   createGstRouter,
   ensureCollections,
 } from '@nde/gst-core';
-import { buildPortalForFromEnv } from './src/portal/factory.js';
+import { buildPortalForFromEnv, buildReturnsApiForFromEnv } from './src/portal/factory.js';
 
 const app = express();
 app.use(express.json({ limit: '10mb' }));
@@ -65,6 +65,7 @@ async function startServer() {
     await ensureCollections(db);
 
     const portalFor = await buildPortalFor(repo);
+    const returnsApiFor = await buildReturnsApiForFromEnv(repo);
     const temporalClientFor = await buildTemporalClientFor();
     console.log('MongoDB connected successfully');
     console.log('GST Repository initialized successfully');
@@ -81,7 +82,7 @@ async function startServer() {
     app.use(
       '/gst/v1',
       testAuth,
-      createGstRouter({ repo, portalFor, temporalClientFor }),
+      createGstRouter({ repo, portalFor, returnsApiFor, temporalClientFor }),
     );
 
     app.listen(PORT, () => {

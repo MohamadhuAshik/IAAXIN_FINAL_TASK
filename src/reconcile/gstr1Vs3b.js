@@ -58,7 +58,19 @@ function normalizeSummaryRow(row) {
   };
 }
 
-function bucketGstr1Rows(summaryRows) {
+function addSubcategoryInto(buckets, desc, vals, includeTax = true) {
+  if (ZERO_RATED_SUBS.has(desc)) {
+    addInto(buckets.osup_zero, vals, includeTax);
+  } else if (desc === SubCategory.NIL_EXEMPT) {
+    addInto(buckets.osup_nil_nongst, vals, false);
+  } else if (desc === SubCategory.SUPECOM_9_5) {
+    addInto(buckets.eco_9_5, vals, includeTax);
+  } else if (TAXABLE_SUBS.has(desc)) {
+    addInto(buckets.osup_det, vals, includeTax);
+  }
+}
+
+function bucketGstr1Rows(summaryRows, rawBooks1 = null) {
   const buckets = {
     osup_det: emptyTotals(),
     osup_zero: emptyTotals(),
@@ -68,18 +80,17 @@ function bucketGstr1Rows(summaryRows) {
 
   for (const row of summaryRows || []) {
     if (row.indent !== 1) continue;
-    const desc = row.description;
-    const vals = normalizeSummaryRow(row);
-    const includeTax = row.consider_in_total_tax !== false;
+    addSubcategoryInto(buckets, row.description, normalizeSummaryRow(row), row.consider_in_total_tax !== false);
+  }
 
-    if (ZERO_RATED_SUBS.has(desc)) {
-      addInto(buckets.osup_zero, vals, includeTax);
-    } else if (desc === SubCategory.NIL_EXEMPT) {
-      addInto(buckets.osup_nil_nongst, vals, false);
-    } else if (desc === SubCategory.SUPECOM_9_5) {
-      addInto(buckets.eco_9_5, vals, includeTax);
-    } else if (TAXABLE_SUBS.has(desc)) {
-      addInto(buckets.osup_det, vals, includeTax);
+  // QRMP (Quarterly) moves some or all outward subcategories into quarterly arrays (summarized at indent 0);
+  // fold them back into their outward buckets so QRMP periods compare cleanly against GSTR-3B.
+  if (rawBooks1) {
+    for (const qKey of ['already_included_docs_for_quarterly', 'excluded_docs_for_quarterly']) {
+      for (const r of rawBooks1[qKey] || []) {
+        if (!r?.sub_category) continue;
+        addSubcategoryInto(buckets, r.sub_category, normalizeSummaryRow(r), true);
+      }
     }
   }
 
@@ -209,15 +220,18 @@ export async function reconcileGstr1Vs3b(
 
     let gstr1Source = 'none';
     let summaryRows1 = [];
+    let rawBooks1 = null;
     if (log1?.filed_summary?.length) {
       gstr1Source = 'filed_log';
       summaryRows1 = log1.filed_summary;
     } else if (log1?.books) {
       gstr1Source = 'saved_log';
+      rawBooks1 = log1.books;
       summaryRows1 = summarizeGstr1(storeShape(log1.books), fromDate);
     } else if (source !== 'saved') {
       const { books } = buildGstr1(await getDocs(), { companyGstin: cleanGstin, period: p, fromDate, toDate });
       gstr1Source = 'computed_books';
+      rawBooks1 = books;
       summaryRows1 = summarizeGstr1(storeShape(books), fromDate);
     }
 
@@ -235,7 +249,7 @@ export async function reconcileGstr1Vs3b(
       gstr3bSource = 'computed_books';
     }
 
-    const b1 = bucketGstr1Rows(summaryRows1);
+    const b1 = bucketGstr1Rows(summaryRows1, rawBooks1);
     const b3 = bucketGstr3bJson(json3b);
     const total1 = sumOutwardBuckets(b1);
     const total3 = sumOutwardBuckets(b3);

@@ -302,7 +302,10 @@ export async function stepRecon2b({ repo, returnsApiFor }, orgId, { gstin, perio
   const itcAtRisk = r2(
     rows
       .filter((r) => r.match_status === 'Only in Books' || r.match_status === 'Mismatch')
-      .reduce((acc, r) => acc + Math.abs((r.purchase_igst || 0) + (r.purchase_cgst || 0) + (r.purchase_sgst || 0) + (r.purchase_cess || 0)), 0),
+      .reduce((acc, r) => {
+        const b = r.books || r;
+        return acc + Math.abs((b.igst ?? b.purchase_igst ?? 0) + (b.cgst ?? b.purchase_cgst ?? 0) + (b.sgst ?? b.purchase_sgst ?? 0) + (b.cess ?? b.purchase_cess ?? 0));
+      }, 0),
   );
 
   const exceptions = (existing?.exceptions || []).filter((e) => e.code !== 'RECON_2B_VARIANCE');

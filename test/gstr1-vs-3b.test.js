@@ -161,3 +161,38 @@ test('GSTR-1 vs GSTR-3B reconciliation: matched books (incl. RCM), mismatch & DR
   assert.equal((await call('GET', '/reconciliation/gstr1-vs-3b?gstin=33AAACI1195H1ZT&source=bad')).body.code, 'SOURCE_INVALID');
   assert.equal((await call('GET', '/reconciliation/gstr1-vs-3b?gstin=33AAACI1195H1ZT&from_period=122026&to_period=102026')).body.code, 'PERIOD_RANGE_INVALID');
 });
+
+test('GSTR-1 vs GSTR-3B handles Quarterly (QRMP) quarter-end saved GSTR-1 logs without false zero mismatch', async () => {
+  await call('PUT', '/gstins/06JKLMN0123Q1ZU', {
+    branch_name: 'Haryana QRMP',
+    legal_name: 'Acme Haryana',
+    filing_frequency: 'Quarterly',
+    is_active: true,
+  }, 'org-qrmp-1');
+
+  const hrAddr = { id: 'hr', address_title: 'Acme Haryana', address_line1: '10 Plot', city: 'Gurugram', pincode: '122001', state: 'Haryana', gst_state_number: '06', country: 'India', gstin: '06JKLMN0123Q1ZU' };
+  const invRes = await call('POST', '/documents', {
+    doc_type: 'sales_invoice',
+    name: 'QRMP-INV-01',
+    posting_date: '2026-12-15',
+    company_name: 'Acme Haryana',
+    company_gstin: '06JKLMN0123Q1ZU',
+    company_address: hrAddr,
+    party_name: 'Acme Karnataka',
+    gst_category: 'Registered Regular',
+    billing_address: custKA,
+    items: [{ item_code: 'S1', item_name: 'Goods', gst_hsn_code: '85176290', qty: 1, rate: 10000, gst_treatment: 'Taxable', gst_rate: 18 }],
+  }, 'org-qrmp-1');
+  assert.equal(invRes.status, 201);
+
+  const started = await call('POST', '/month-end/start', {
+    gstin: '06JKLMN0123Q1ZU',
+    period: '122026',
+    simulate_portal: true,
+    force: true,
+  }, 'org-qrmp-1');
+  assert.equal(started.status, 201);
+  assert.equal(started.body.gstr1_vs_3b_summary.status, 'Matched');
+  assert.equal(started.body.gstr1_vs_3b_summary.gstr1_total_tax, 1800);
+  assert.equal(started.body.gstr1_vs_3b_summary.gstr3b_total_tax, 1800);
+});

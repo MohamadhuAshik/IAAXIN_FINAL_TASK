@@ -32,6 +32,7 @@ import {
   summarizeBulkJob,
 } from './generation.js';
 import { buildInvoicePdfBuffer, buildQrPayload } from '../exports/invoicePdf.js';
+import { buildReturnAckPdfBuffer } from '../exports/returnAckPdf.js';
 import { encodeQrMatrix, qrMatrixToSvg } from '../exports/qrCode.js';
 import { searchHsn } from './hsn.js';
 import { assertNoSecrets, mapPortalGstinInfo, mergeEffectiveSettings, normalizeGstinRegistration } from './gstinRegistry.js';
@@ -81,6 +82,7 @@ import {
   saveGstr3bToPortal, gstr3bPortalView, submitGstr3b, offsetGstr3bLiability, fileGstr3b, completeQueuedReturn, regenerateGstr2b, gstr2bRegenerationStatus
 } from '../returns/portalFlows.js';
 import { buildGstr3b } from '../gstr3b/gstr3b.js';
+import { buildGstr1a, fileGstr1a } from '../returns/gstr1a.js';
 import {
   taxRateWiseSummary, hsnSummaryOutward, hsnSummaryInward, register, eInvoiceSummary,
   ewayBillRegister,
@@ -996,6 +998,46 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     res.json(req.query.format === 'json' ? json : { books, json, summary: summarizeGstr1(storeShape(books), fromDate) });
   });
   r.get('/returns/gstr1', gstr1);
+  // GSTR-1A: amendment / additional outward supplies before GSTR-3B filing (#28)
+  const gstr1a = ah(async (req, res) => {
+    const src = { ...req.query, ...(req.method === 'POST' ? req.body || {} : {}) };
+    const { gstin, period } = src;
+    validateGstin(gstin, { label: 'GSTIN' });
+    const filingPreference = await filingPrefOf(req.orgId, gstin, src.filing_preference);
+    if (src.strict) await assertBooksInSync(repo, req.orgId, gstin, period);
+    const { fromDate, toDate } = gstr1Range(period, filingPreference);
+    const docs = await repo.listDocuments({ orgId: req.orgId, companyGstin: gstin, fromDate, toDate });
+    const baseGstr1Log = await repo.getReturn(req.orgId, 'GSTR1', gstin, period);
+    const result = buildGstr1a(docs, {
+      companyGstin: gstin,
+      period,
+      fromDate,
+      toDate,
+      filingPreference,
+      baseGstr1Log,
+      onlyNames: Array.isArray(src.invoice_names) ? src.invoice_names : null,
+      includeAll: Boolean(src.include_all),
+      advancesReceived: src.advances_received || [],
+      advancesAdjusted: src.advances_adjusted || [],
+    });
+    const prev = await repo.getReturn(req.orgId, 'GSTR1A', gstin, period);
+    await repo.saveReturn(req.orgId, {
+      ...(prev || {}),
+      return_type: 'GSTR1A',
+      gstin,
+      period,
+      filing_preference: filingPreference,
+      scope: result.scope,
+      included_invoices: result.included_invoices,
+      books: result.books,
+      json: result.json,
+      generated_at: now(),
+      fiscal_year: fiscalYear(fromDate),
+    });
+    res.json(result);
+  });
+  r.get('/returns/gstr1a', gstr1a);
+  r.post('/returns/gstr1a', gstr1a);
   // GSTR-3B: GET for the JSON; POST to include advances (11A/11B) rows
   const gstr3b = ah(async (req, res) => {
     const { gstin, period } = req.query;
@@ -1022,6 +1064,20 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     res.json({ gstin, period, filing_status: status });
   }));
   r.post('/returns/gstr3b', gstr3b);
+
+  r.get('/returns/:returnType/:gstin/:period/ack-pdf', ah(async (req, res) => {
+    const cleanGstin = validateGstin(req.params.gstin, { label: 'GSTIN' });
+    const returnType = String(req.params.returnType || '').toUpperCase();
+    const period = req.params.period;
+    periodRange(period);
+    const log = await repo.getReturn(req.orgId, returnType, cleanGstin, period);
+    if (!log) throw new GstValidationError('NOT_FOUND', `No ${returnType} return record found for ${cleanGstin} (${period})`);
+    const registration = repo.getGstinRegistration ? await repo.getGstinRegistration(req.orgId, cleanGstin) : null;
+    const buffer = buildReturnAckPdfBuffer(log, { registration });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${returnType}_ARN_${cleanGstin}_${period}.pdf"`);
+    res.send(buffer);
+  }));
 
   r.get('/returns/:returnType/:gstin/:period', ah(async (req, res) => {
     res.json(await getReturnHistoryDetail(repo, req.orgId, {
@@ -1429,7 +1485,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     if (!returnsApiFor) throw new GstValidationError('GSP_NOT_CONFIGURED', 'GST portal (returns) access is not configured');
     return returnsApiFor(req.orgId, gstin);
   };
-  r.post('/portal/otp/request', ah(async (req, res) => { const api = await rapi(req, req.body?.gstin); await api.requestOtp(); }));
+  r.post('/portal/otp/request', ah(async (req, res) => { const api = await rapi(req, req.body?.gstin); await api.requestOtp(); res.json({ requested: true }); }));
   r.post('/portal/otp/verify', ah(async (req, res) => res.json(await (await rapi(req, req.body?.gstin)).authenticate(String(req.body?.otp || '')))));
   r.get('/portal/filing-preference', ah(async (req, res) => res.json((await (await rapi(req, req.query.gstin)).fetchFilingPreference(req.query.fy)).result)));
   const flow = (fn) => ah(async (req, res) => {
@@ -1479,12 +1535,23 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
     return fileGstr1(api, repo, req.orgId, { gstin: q.gstin, period: q.period, pan: q.pan, evcOtp: q.evc_otp });
   }));
+  r.post('/portal/gstr1a/file', ah(async (req, res) => {
+    const q = { ...req.query, ...(req.body || {}) };
+    if (q.strict) await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
+    const simulate = q.simulate !== undefined ? Boolean(q.simulate) : !returnsApiFor;
+    const api = !simulate && returnsApiFor ? await returnsApiFor(req.orgId, q.gstin) : null;
+    res.json(await fileGstr1a(
+      { returnsApi: api, repo, orgId: req.orgId },
+      { gstin: q.gstin, period: q.period, pan: q.pan, evcOtp: q.evc_otp, otp: q.otp, simulate, today: now() },
+    ));
+  }));
 
   // ---------- Excel exports in the portal's own formats ----------
   r.get('/exports/gstr1', ah(async (req, res) => {
     const { gstin, period } = req.query;
+    const retType = String(req.query.return_type || 'GSTR1').toUpperCase();
     validateGstin(gstin, { label: 'GSTIN' }); periodRange(period);
-    const log = await repo.getReturn(req.orgId, 'GSTR1', gstin, period);
+    const log = await repo.getReturn(req.orgId, retType === 'GSTR1A' ? 'GSTR1A' : 'GSTR1', gstin, period);
     if (!log?.books) throw new GstValidationError('NOT_FOUND', 'Generate GSTR-1 for this period first');
     const type = req.query.type || 'gov';
     let out;

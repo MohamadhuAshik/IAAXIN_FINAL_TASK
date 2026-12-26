@@ -7,7 +7,7 @@ import { validateGstin } from '../gstin.js';
 import { assertPeriod } from './calendar.js';
 import { fiscalYear } from './repository.js';
 
-export const RETURN_LOG_TYPES = ['GSTR1', 'GSTR3B', 'GSTR2A', 'GSTR2B', 'IMS_UPLOAD'];
+export const RETURN_LOG_TYPES = ['GSTR1', 'GSTR1A', 'GSTR3B', 'GSTR2A', 'GSTR2B', 'IMS_UPLOAD', 'BOOKS_CHECK'];
 
 /** Convert "MMYYYY" -> "YYYYMM" for chronological sorting; non-period IDs sort last. */
 export function periodSortKey(period) {
@@ -40,7 +40,7 @@ export function normalizeReturnStatus(log = {}) {
 }
 
 function availableExports(log) {
-  if (log.return_type === 'GSTR1' && log.books) {
+  if ((log.return_type === 'GSTR1' || log.return_type === 'GSTR1A') && log.books) {
     const out = ['gov', 'books'];
     if (log.reconcile) out.push('reconcile');
     return out;
@@ -124,6 +124,7 @@ export async function listReturnHistory(repo, orgId, filters = {}) {
     in_progress: items.filter((i) => ['Ready to File', 'Submitted', 'Offset', 'Saved on Portal', 'Generated', 'Processed', 'Processed with Errors'].includes(i.status)).length,
     imported_2ab: items.filter((i) => i.return_type === 'GSTR2A' || i.return_type === 'GSTR2B').length,
     gstr1: items.filter((i) => i.return_type === 'GSTR1').length,
+    gstr1a: items.filter((i) => i.return_type === 'GSTR1A').length,
     gstr3b: items.filter((i) => i.return_type === 'GSTR3B').length,
   };
 

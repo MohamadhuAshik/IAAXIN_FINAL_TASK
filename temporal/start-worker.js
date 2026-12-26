@@ -10,7 +10,7 @@ import 'dotenv/config';
 import { MongoClient } from 'mongodb';
 import { MongoRepository } from '../src/service/repository.js';
 import { ensureCollections } from '../src/service/collections.js';
-import { buildPortalForFromEnv } from '../src/portal/factory.js';
+import { buildPortalForFromEnv, buildReturnsApiForFromEnv } from '../src/portal/factory.js';
 import { ensureNightlySchedule, startGstWorker } from './worker.js';
 // import { GstReturnsApi } from '../src/index.js';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
@@ -63,12 +63,13 @@ async function main() {
   console.log(`[Temporal Bootstrap] Watching orgIds=${JSON.stringify(orgIds)}, reminderCron="${REMINDER_CRON}"`);
 
   const portalFor = await buildPortalForFromEnv(repo);
+  const returnsApiFor = await buildReturnsApiForFromEnv(repo);
   console.log(`[Temporal Bootstrap] portalFor=${portalFor ? 'configured' : 'not-configured (set USE_MOCK_NIC=true or GSP_BASE_URL)'}`);
 
   const deps = {
     repo,
     portalFor,
-    // returnsApiFor: undefined, // optional GstReturnsApi for real GSTN return filing
+    returnsApiFor,
     gstinsOf: async (orgId) => (await repo.listGstinRegistrations(orgId, { is_active: true })).map((g) => g.gstin),
     ledgerSource: async () => [],
     notify: async (orgId, alerts) => {

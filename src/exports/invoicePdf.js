@@ -21,10 +21,10 @@ export function buildQrPayload(doc, einvoiceLog = null) {
   ].join('\n');
 }
 
-const PAGE_W = 595;
-const PAGE_H = 842;
-const MARGIN = 36;
-const CONTENT_W = PAGE_W - MARGIN * 2; // 523 pt
+export const PAGE_W = 595;
+export const PAGE_H = 842;
+export const MARGIN = 36;
+export const CONTENT_W = PAGE_W - MARGIN * 2; // 523 pt
 
 const DOC_TITLES = {
   sales_invoice: 'TAX INVOICE',
@@ -43,12 +43,12 @@ const toAscii = (val) =>
 const pdfLiteral = (val) =>
   `(${toAscii(val).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')})`;
 
-const money = (val) => {
+export const money = (val) => {
   const n = Number(val) || 0;
   return `Rs. ${n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
-function wrapLine(text, maxChars) {
+export function wrapLine(text, maxChars) {
   const clean = toAscii(text);
   if (!clean) return [];
   if (clean.length <= maxChars) return [clean];
@@ -92,7 +92,7 @@ function formatAddressLines(addr, fallbackGstin = null) {
   return lines;
 }
 
-class PdfDoc {
+export class PdfDoc {
   constructor() {
     this.pages = [];
     this.cmds = [];
