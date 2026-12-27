@@ -104,3 +104,13 @@ export {
   resolveDuplicatePurchase,
   runNightlyDuplicateScan,
 } from './reconcile/duplicates.js';
+export {
+  DEFAULT_DEMO_USER,
+  hashPassword,
+  verifyPassword,
+  signJwt,
+  verifyJwt,
+  ensureDemoUser,
+  createLoginHandler,
+  createJwtAuthMiddleware,
+} from './service/auth.js';

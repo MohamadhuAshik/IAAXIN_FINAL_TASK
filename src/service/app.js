@@ -76,6 +76,9 @@ import { exportGstr1BooksExcel, exportGstr1ReconcileExcel } from '../exports/gst
 import { exportReconciliationExcel } from '../exports/reconciliationExcel.js';
 import { summarizeGstr1 } from '../gstr1/summary.js';
 import { formatPeriod, DEFERRED } from '../itc/claimPeriod.js';
+import { computeStatutoryItcSetOff, extractGstr3bLiabilityAndItc } from '../itc/setOff.js';
+import { buildItcLedger } from '../itc/ledger.js';
+import { buildVendorItcSummary, upsertVendorFollowup } from '../itc/vendorFollowup.js';
 import { OtpRequiredError, InvalidOtpError } from '../portal/returnsClient.js';
 import {
   downloadGstr2b, downloadGstr2a, downloadIms, completeQueuedIms, uploadIms, checkImsUpload, uploadGstr1, gstr1UploadStatus, proceedGstr1, fileGstr1, compareGstr1WithPortal,
@@ -1195,11 +1198,18 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
   // ---------- Purchase reconciliation ----------
   const recoOpts = (src) => ({ companyGstin: src.company_gstin, fromDate: src.from_date, toDate: src.to_date, gstReturn: src.gst_return || 'GSTR 2B', includeIgnored: Boolean(src.include_ignored) });
   r.post('/reconciliation/run', ah(async (req, res) => {
-    const { matches, ...summary } = await runReconciliation(repo, req.orgId, recoOpts(req.body || {}));
-    res.json({ ...summary, data: await getReconciliationData(repo, req.orgId, recoOpts(req.body || {})) });
+    const opts = recoOpts(req.body || {});
+    const { matches, ...summary } = await runReconciliation(repo, req.orgId, opts);
+    if (repo.listVendorFollowups) {
+      await buildVendorItcSummary(repo, req.orgId, { companyGstin: opts.companyGstin, fromDate: opts.fromDate, toDate: opts.toDate, autoCloseResolved: true });
+    }
+    res.json({ ...summary, data: await getReconciliationData(repo, req.orgId, opts) });
   }));
   r.get('/reconciliation', ah(async (req, res) => res.json(await getReconciliationData(repo, req.orgId, recoOpts(req.query)))));
-  r.post('/reconciliation/link', ah(async (req, res) => { await linkDocuments(repo, req.orgId, { inwardSupply: req.body.inward_supply, purchaseInvoice: req.body.purchase_invoice, fiscalYear: req.body.fiscal_year }); res.json({ ok: true }); }));
+  r.post('/reconciliation/link', ah(async (req, res) => {
+    await linkDocuments(repo, req.orgId, { inwardSupply: req.body.inward_supply, purchaseInvoice: req.body.purchase_invoice, fiscalYear: req.body.fiscal_year });
+    res.json({ ok: true });
+  }));
   r.post('/reconciliation/unlink', ah(async (req, res) => { await unlinkDocuments(repo, req.orgId, { inwardSupply: req.body.inward_supply }); res.json({ ok: true }); }));
   r.post('/reconciliation/action', ah(async (req, res) => { await applyAction(repo, req.orgId, { inwardSupply: req.body.inward_supply, purchaseInvoice: req.body.purchase_invoice, action: req.body.action }); res.json({ ok: true }); }));
   r.get('/reconciliation/gstr1-vs-3b', ah(async (req, res) => {
@@ -1479,6 +1489,55 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
     res.json(await repo.listInwardSupplies(req.orgId, q));
   }));
 
+  // ---------- ITC Management (#41 Set-off, #42 Ledger, #43 Vendor follow-ups) ----------
+  const computePeriodSetOff = async (orgId, { gstin, period, priority = 'cgst_first' }) => {
+    validateGstin(gstin, { label: 'GSTIN' });
+    const { fromDate, toDate } = periodRange(period);
+    const saved3b = await repo.getReturn(orgId, 'GSTR3B', gstin, period);
+    const settings = await settingsOf(orgId, gstin);
+    const docs = await repo.listDocuments({ orgId, companyGstin: gstin, fromDate, toDate });
+    const json3b = saved3b?.json || buildGstr3b(docs, { companyGstin: gstin, period, fromDate, toDate, filterBy: 'Posting Date', settings });
+    const { forward, rcm } = extractGstr3bLiabilityAndItc(json3b);
+    const ledger = await buildItcLedger(repo, orgId, { gstin, toPeriod: period, settingsOf });
+    const entry = ledger.items.find((e) => e.period === period);
+    const availableItc = entry?.available_pool || extractGstr3bLiabilityAndItc(json3b).itc;
+    const setoff = computeStatutoryItcSetOff({ forwardLiability: forward, rcmLiability: rcm, availableItc, priority });
+    return { gstin, period, gstr3b_source: saved3b?.json ? 'saved_return' : 'computed_books', ...setoff };
+  };
+
+  r.get('/itc/set-off', ah(async (req, res) => {
+    res.json(await computePeriodSetOff(req.orgId, {
+      gstin: req.query.gstin,
+      period: req.query.period,
+      priority: req.query.priority || 'cgst_first',
+    }));
+  }));
+
+  r.get('/itc/ledger', ah(async (req, res) => {
+    const q = req.query;
+    res.json(await buildItcLedger(repo, req.orgId, {
+      gstin: q.gstin,
+      fromPeriod: q.from_period || null,
+      toPeriod: q.to_period || null,
+      settingsOf,
+    }));
+  }));
+
+  r.get('/itc/vendor-summary', ah(async (req, res) => {
+    const q = req.query;
+    res.json(await buildVendorItcSummary(repo, req.orgId, {
+      companyGstin: q.company_gstin || q.gstin,
+      fromDate: q.from_date,
+      toDate: q.to_date,
+      gstReturn: q.gst_return || 'GSTR 2B',
+      autoCloseResolved: q.auto_close !== 'false',
+    }));
+  }));
+
+  r.post('/itc/vendor-followups', ah(async (req, res) => {
+    res.json(await upsertVendorFollowup(repo, req.orgId, req.body || {}));
+  }));
+
   // ---------- GST portal (taxpayer returns API, OTP based) ----------
   const rapi = async (req, gstin) => {
     validateGstin(gstin, { label: 'GSTIN' });
@@ -1521,7 +1580,14 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
   }));
   r.get('/portal/gstr3b/view', flow((api, req, q) => gstr3bPortalView(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
   r.post('/portal/gstr3b/submit', flow((api, req, q) => submitGstr3b(api, repo, req.orgId, { gstin: q.gstin, period: q.period })));
-  r.post('/portal/gstr3b/offset', flow((api, req, q) => offsetGstr3bLiability(api, repo, req.orgId, { gstin: q.gstin, period: q.period, offset: q.offset })));
+  r.post('/portal/gstr3b/offset', flow(async (api, req, q) => {
+    let offset = q.offset;
+    if (!offset) {
+      const calc = await computePeriodSetOff(req.orgId, { gstin: q.gstin, period: q.period, priority: q.priority || 'cgst_first' });
+      offset = calc.portal_offset;
+    }
+    return offsetGstr3bLiability(api, repo, req.orgId, { gstin: q.gstin, period: q.period, offset });
+  }));
   r.post('/portal/gstr3b/file', flow(async (api, req, q) => {
     await assertBooksInSync(repo, req.orgId, q.gstin, q.period);
     return fileGstr3b(api, repo, req.orgId, { gstin: q.gstin, period: q.period, pan: q.pan, evcOtp: q.evc_otp });

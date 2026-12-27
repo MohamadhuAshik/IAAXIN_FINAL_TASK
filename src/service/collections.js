@@ -210,6 +210,37 @@ export const COLLECTIONS = {
       modified: date,
     },
   },
+  gst_vendor_followups: {
+    required: ['org_id', 'company_gstin', 'supplier_gstin', 'status'],
+    properties: {
+      org_id: tenant,
+      company_gstin: { bsonType: 'string', minLength: 15, maxLength: 15 },
+      supplier_gstin: str,
+      supplier_name: strOrNull,
+      email: strOrNull,
+      status: { enum: ['Open', 'Follow-up Sent', 'Promise to File', 'Resolved'] },
+      notes: strOrNull,
+      next_followup_date: strOrNull,
+      last_followed_up_at: { bsonType: ['date', 'string', 'null'] },
+      auto_closed_at: { bsonType: ['date', 'string', 'null'] },
+      creation: date,
+      modified: date,
+    },
+  },
+  users: {
+    required: ['email', 'org_id'],
+    properties: {
+      email: str,
+      name: strOrNull,
+      password: strOrNull,
+      password_hash: strOrNull,
+      org_id: tenant,
+      role: strOrNull,
+      is_active: { bsonType: 'bool' },
+      creation: date,
+      modified: date,
+    },
+  },
 };
 
 export const validatorFor = (name) => ({ $jsonSchema: { bsonType: 'object', ...COLLECTIONS[name] } });

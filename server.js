@@ -9,6 +9,9 @@ import {
   MongoRepository,
   createGstRouter,
   ensureCollections,
+  ensureDemoUser,
+  createLoginHandler,
+  createJwtAuthMiddleware,
 } from '@nde/gst-core';
 import { buildPortalForFromEnv, buildReturnsApiForFromEnv } from './src/portal/factory.js';
 
@@ -19,6 +22,7 @@ app.use(cors());
 const PORT = process.env.PORT || 3000;
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
 const MONGODB_DB = process.env.MONGODB_DB || 'ndedb';
+const JWT_SECRET = process.env.JWT_SECRET || 'nde-gst-demo-jwt-secret-key';
 
 async function buildTemporalClientFor() {
   let cachedClient = null;
@@ -37,12 +41,7 @@ async function buildTemporalClientFor() {
   };
 }
 
-// Temporary authentication for local testing only
-function testAuth(req, res, next) {
-  // req.orgId = 'test-org-001';
-  req.orgId = 'org-1';
-  next();
-}
+// JWT auth has replaced static testAuth; see createLoginHandler & createJwtAuthMiddleware.
 
 async function buildPortalFor(repo) {
   return buildPortalForFromEnv(repo);
@@ -63,6 +62,7 @@ async function startServer() {
     const repo = new MongoRepository(db);
 
     await ensureCollections(db);
+    await ensureDemoUser(repo);
 
     const portalFor = await buildPortalFor(repo);
     const returnsApiFor = await buildReturnsApiForFromEnv(repo);
@@ -78,10 +78,13 @@ async function startServer() {
       });
     });
 
-    // Mount GST API routes
+    // Public single login API (returns JWT for demo auth)
+    app.post('/gst/v1/auth/login', createLoginHandler(repo, { secret: JWT_SECRET }));
+
+    // Protected GST API routes (authenticated by JWT Bearer token)
     app.use(
       '/gst/v1',
-      testAuth,
+      createJwtAuthMiddleware({ secret: JWT_SECRET }),
       createGstRouter({ repo, portalFor, returnsApiFor, temporalClientFor }),
     );
 

@@ -36,6 +36,8 @@ export class MongoRepository {
     this.challans = db.collection('gst_challans');
     this.bulkJobs = db.collection('gst_bulk_jobs');
     this.transporters = db.collection('gst_transporters');
+    this.vendorFollowups = db.collection('gst_vendor_followups');
+    this.users = db.collection('users');
     this.inward = db.collection('gst_inward_supply');
   }
 
@@ -83,6 +85,8 @@ export class MongoRepository {
       { key: { org_id: 1, transporter_id: 1 }, unique: true, name: 'transporter_unique' },
       { key: { org_id: 1, is_active: 1, transporter_name: 1 }, name: 'transporter_active' },
     ]);
+    await this.vendorFollowups.createIndex({ org_id: 1, company_gstin: 1, supplier_gstin: 1 }, { unique: true, name: 'vendor_followup_unique' });
+    await this.users.createIndex({ email: 1 }, { unique: true, name: 'user_email_unique' });
     await this.inward.createIndexes([
       { key: { org_id: 1, company_gstin: 1, supplier_gstin: 1, bill_no: 1, classification: 1 }, name: 'identity' },
       { key: { org_id: 1, company_gstin: 1, classification: 1, return_period_2b: 1 }, name: 'by_2b_period' },
@@ -351,12 +355,51 @@ export class MongoRepository {
     const r = await this.transporters.deleteOne({ org_id: orgId, transporter_id: transporterId });
     return { deleted: r.deletedCount > 0 };
   }
+
+  // ---- Vendor ITC Follow-ups ----
+  async getVendorFollowup(orgId, companyGstin, supplierGstin) {
+    return this.vendorFollowups.findOne({ org_id: orgId, company_gstin: companyGstin, supplier_gstin: supplierGstin }, { projection: { _id: 0 } });
+  }
+  async listVendorFollowups(orgId, query = {}) {
+    return this.vendorFollowups.find({ org_id: orgId, ...query }, { projection: { _id: 0 } }).sort({ supplier_gstin: 1 }).toArray();
+  }
+  async saveVendorFollowup(orgId, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    const now = new Date();
+    await this.vendorFollowups.updateOne(
+      { org_id: orgId, company_gstin: data.company_gstin, supplier_gstin: data.supplier_gstin },
+      { $set: { ...data, org_id: orgId, modified: now }, $setOnInsert: { creation: now } },
+      { upsert: true },
+    );
+    return this.getVendorFollowup(orgId, data.company_gstin, data.supplier_gstin);
+  }
+
+  // ---- Users (Demo JWT Auth) ----
+  async countUsers() {
+    return this.users.countDocuments({});
+  }
+  async getUserByEmail(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return null;
+    return this.users.findOne({ email: clean }, { projection: { _id: 0 } });
+  }
+  async saveUser(entry) {
+    const { _id, creation, modified, ...data } = entry;
+    const email = String(data.email || '').trim().toLowerCase();
+    const now = new Date();
+    await this.users.updateOne(
+      { email },
+      { $set: { ...data, email, modified: now }, $setOnInsert: { creation: now } },
+      { upsert: true },
+    );
+    return this.getUserByEmail(email);
+  }
 }
 
 /** Same interface, in memory. */
 export class MemoryRepository {
   // constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), inward: new Map() }; this.seq = 0; }
-  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), challans: new Map(), bulkJobs: new Map(), transporters: new Map(), inward: new Map() }; this.seq = 0; }
+  constructor() { this.s = { settings: new Map(), tx: new Map(), einv: [], ewb: [], returns: new Map(), api: [], gstin: new Map(), gstinRegistry: new Map(), calendar: new Map(), notices: new Map(), notifications: new Map(), approvals: new Map(), challans: new Map(), bulkJobs: new Map(), transporters: new Map(), vendorFollowups: new Map(), users: new Map(), inward: new Map() }; this.seq = 0; }
   async ensureIndexes() { }
   async getSettings(o) { return structuredClone(this.s.settings.get(o) ?? null); }
   async saveSettings(o, v) { this.s.settings.set(o, { ...(this.s.settings.get(o) || {}), ...v, org_id: o }); }
@@ -610,6 +653,44 @@ export class MemoryRepository {
   }
   async deleteTransporter(o, id) {
     return { deleted: this.s.transporters.delete(`${o}|${id}`) };
+  }
+  async getVendorFollowup(o, cg, sg) {
+    return structuredClone(this.s.vendorFollowups.get(`${o}|${cg}|${sg}`) ?? null);
+  }
+  async listVendorFollowups(o, q = {}) {
+    return structuredClone(
+      [...this.s.vendorFollowups.values()]
+        .filter((r) => r.org_id === o && this.#match(r, q))
+        .sort((a, b) => String(a.supplier_gstin).localeCompare(String(b.supplier_gstin))),
+    );
+  }
+  async saveVendorFollowup(o, entry) {
+    const { _id, creation, modified, ...data } = entry;
+    const k = `${o}|${data.company_gstin}|${data.supplier_gstin}`;
+    const prev = this.s.vendorFollowups.get(k) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, ...structuredClone(data), org_id: o, modified: now };
+    this.s.vendorFollowups.set(k, doc);
+    return structuredClone(doc);
+  }
+
+  // ---- Users (Demo JWT Auth) ----
+  async countUsers() {
+    return this.s.users.size;
+  }
+  async getUserByEmail(email) {
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return null;
+    return structuredClone(this.s.users.get(clean) ?? null);
+  }
+  async saveUser(entry) {
+    const { _id, creation, modified, ...data } = entry;
+    const email = String(data.email || '').trim().toLowerCase();
+    const prev = this.s.users.get(email) || {};
+    const now = new Date();
+    const doc = { creation: prev.creation || now, ...structuredClone(data), email, modified: now };
+    this.s.users.set(email, doc);
+    return structuredClone(doc);
   }
 
   #match(row, q) {

@@ -13,10 +13,13 @@ const FIELDS = ['taxable_value', 'igst', 'cgst', 'sgst', 'cess'];
 
 /** GST core's view of one stored document, in the ledger's shape */
 export function coreTotals(d) {
+  const items = Array.isArray(d.items) ? d.items : [];
   return {
-    taxable_value: r2(d.items.reduce((a, it) => a + (it.base_taxable_value ?? it.taxable_value), 0)),
-    igst: r2(d.taxes?.igst), cgst: r2(d.taxes?.cgst), sgst: r2(d.taxes?.sgst),
-    cess: r2((d.taxes?.cess ?? 0) + (d.taxes?.cess_non_advol ?? 0)),
+    taxable_value: r2(items.reduce((a, it) => a + (it.base_taxable_value ?? it.taxable_value ?? 0), 0)),
+    igst: r2(d.taxes?.igst ?? d.igst),
+    cgst: r2(d.taxes?.cgst ?? d.cgst),
+    sgst: r2(d.taxes?.sgst ?? d.sgst),
+    cess: r2((d.taxes?.cess ?? d.cess ?? 0) + (d.taxes?.cess_non_advol ?? 0)),
   };
 }
 
