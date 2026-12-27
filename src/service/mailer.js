@@ -62,8 +62,9 @@ export function buildMailTransportFromEnv() {
     };
   }
 
-  if (process.env.RESEND_API_KEY) {
-    const apiKey = process.env.RESEND_API_KEY;
+  const resendKey = cleanEnvStr(process.env.RESEND_API_KEY);
+  if (resendKey) {
+    const apiKey = resendKey;
     return {
       provider: 'resend',
       from,
