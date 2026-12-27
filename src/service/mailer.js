@@ -26,15 +26,19 @@ export function parseEmailList(input) {
   return out;
 }
 
+function cleanEnvStr(v) {
+  return String(v ?? '').trim().replace(/^["'](.*)["']$/, '$1').trim();
+}
+
 export function buildMailTransportFromEnv() {
-  const host = process.env.SMTP_HOST;
-  const user = process.env.SMTP_USER;
-  const pass = process.env.SMTP_PASS;
-  const from = process.env.EMAIL_FROM || user || 'noreply@ndegst.local';
+  const host = cleanEnvStr(process.env.SMTP_HOST);
+  const user = cleanEnvStr(process.env.SMTP_USER);
+  const pass = cleanEnvStr(process.env.SMTP_PASS);
+  const from = cleanEnvStr(process.env.EMAIL_FROM) || user || 'noreply@ndegst.local';
 
   if (host) {
-    const port = Number(process.env.SMTP_PORT || 587);
-    const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+    const port = Number(cleanEnvStr(process.env.SMTP_PORT) || 587);
+    const secure = cleanEnvStr(process.env.SMTP_SECURE) === 'true' || port === 465;
     const transporter = nodemailer.createTransport({
       host,
       port,
