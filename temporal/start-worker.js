@@ -21,19 +21,19 @@ const TEMPORAL_NAMESPACE = process.env.TEMPORAL_NAMESPACE || 'default';
 // Defaults to daily 09:00 IST ("0 9 * * *").
 // For quick local testing, run with TEMPORAL_REMINDER_CRON="* * * * *" and TEMPORAL_TRIGGER_NOW="true".
 //developement
-// const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '0 9 * * *';
-// const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '30 1 * * *';
-// const MONTH_END_CRON = process.env.MONTH_END_CRON || '0 10 1 * *';
-// const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '0 9 * * *';
-// const EWB_EXPIRY_CRON = process.env.TEMPORAL_EWB_EXPIRY_CRON || '0 * * * *';
-// const EWB_STATUS_SYNC_CRON = process.env.TEMPORAL_EWB_STATUS_CRON || '15 2 * * *';
+const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '0 9 * * *';
+const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '30 1 * * *';
+const MONTH_END_CRON = process.env.MONTH_END_CRON || '0 10 1 * *';
+const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '0 9 * * *';
+const EWB_EXPIRY_CRON = process.env.TEMPORAL_EWB_EXPIRY_CRON || '0 * * * *';
+const EWB_STATUS_SYNC_CRON = process.env.TEMPORAL_EWB_STATUS_CRON || '15 2 * * *';
 // Testing
-const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '*/3 * * * *';
-const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '*/3 * * * *';
-const MONTH_END_CRON = process.env.MONTH_END_CRON || '*/3 * * * *';
-const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '*/3 * * * *';
-const EWB_EXPIRY_CRON = process.env.TEMPORAL_EWB_EXPIRY_CRON || '0/3 * * * *';
-const EWB_STATUS_SYNC_CRON = process.env.TEMPORAL_EWB_STATUS_CRON || '0/3 * * * *';
+// const REMINDER_CRON = process.env.TEMPORAL_REMINDER_CRON || '*/3 * * * *';
+// const BOOKS_CHECK_CRON = process.env.BOOKS_CHECK_CRON || '*/3 * * * *';
+// const MONTH_END_CRON = process.env.MONTH_END_CRON || '*/3 * * * *';
+// const DUPLICATE_SCAN_CRON = process.env.TEMPORAL_DUPLICATE_CRON || '*/3 * * * *';
+// const EWB_EXPIRY_CRON = process.env.TEMPORAL_EWB_EXPIRY_CRON || '0/3 * * * *';
+// const EWB_STATUS_SYNC_CRON = process.env.TEMPORAL_EWB_STATUS_CRON || '0/3 * * * *';
 
 
 const TRIGGER_NOW = process.env.TEMPORAL_TRIGGER_NOW === 'true';
