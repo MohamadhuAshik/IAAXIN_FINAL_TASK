@@ -22,6 +22,10 @@ export const DEFAULT_GST_SETTINGS = Object.freeze({
   gst_uom_map: [],
   /** Accounts Settings.determine_address_tax_category_from */
   pos_basis: 'Billing Address',
+  /** Email alert preferences (Phase 1 #11 & Section 5 #43) */
+  enable_email_alerts: true,
+  alert_emails: [],
+  send_vendor_followup_email: true,
 });
 
 export const withDefaults = (s = {}) => ({ ...DEFAULT_GST_SETTINGS, ...s });

@@ -50,6 +50,7 @@ import {
 import { extendCalendarDueDate, generateCalendarForOrg, listCalendarWithSummary, updateCalendarStatus } from './calendar.js';
 import { createNotice, deleteNoticeById, getNoticeById, listNoticesWithSummary, updateNotice } from './notices.js';
 import { emitAlert, generateAllDueReminders, listNotificationsWithSummary, markAlertRead, markAllAlertsRead } from './notifications.js';
+import { createMailerService } from './mailer.js';
 import { getReturnHistoryDetail, listReturnHistory } from './returnHistory.js';
 import {
   getMonthEndRun,
@@ -142,7 +143,11 @@ export function periodRange(period) {
  * @param {()=>Date} [deps.now]
  * @param {(gstin:string)=>Promise<string|null>} [deps.hsnDescriptions]
  */
-export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClientFor, now = () => new Date() }) {
+export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClientFor, mailer = null, now = () => new Date() }) {
+  const effectiveMailer = mailer || createMailerService(repo);
+  if (mailer || effectiveMailer.isConfigured) {
+    repo.__defaultSendEmail = effectiveMailer.sendEmail;
+  }
   const r = express.Router();
   r.use(express.json({ limit: '10mb' }));
   r.use((req, _res, next) => (req.orgId ? next() : next(new GstValidationError('NO_TENANT', 'Missing tenant (req.orgId) — mount behind NDE auth'))));
@@ -347,7 +352,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
   }));
 
   r.post('/notifications', ah(async (req, res) => {
-    res.status(201).json(await emitAlert(repo, req.orgId, req.body || {}));
+    res.status(201).json(await emitAlert(repo, req.orgId, req.body || {}, { sendEmail: effectiveMailer.sendEmail }));
   }));
 
   r.post('/notifications/read-all', ah(async (req, res) => {
@@ -361,16 +366,18 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
 
   r.post('/notifications/run-reminders', ah(async (req, res) => {
     const { calendar_days_ahead: calDays, notice_days_ahead: noticeDays } = req.body || {};
-    console.log("req.body()", req.body)
-    console.log("req.body()", req.orgId)
-
     res.json(await generateAllDueReminders({
       repo,
       orgIds: [req.orgId],
       today: now(),
+      sendEmail: effectiveMailer.sendEmail,
       ...(calDays !== undefined ? { calendarDaysAhead: Number(calDays) } : {}),
       ...(noticeDays !== undefined ? { noticeDaysAhead: Number(noticeDays) } : {}),
     }));
+  }));
+
+  r.post('/notifications/test-email', ah(async (req, res) => {
+    res.json(await effectiveMailer.sendTestEmail(req.orgId, req.body?.to, req.body?.gstin));
   }));
 
   // ---------- documents ----------
@@ -814,6 +821,7 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
       orgIds: [req.orgId],
       warnHours: Number.isFinite(warnHours) && warnHours > 0 ? warnHours : 8,
       now: now(),
+      sendEmail: effectiveMailer.sendEmail,
     }));
   }));
 
@@ -1535,7 +1543,9 @@ export function createGstRouter({ repo, portalFor, returnsApiFor, temporalClient
   }));
 
   r.post('/itc/vendor-followups', ah(async (req, res) => {
-    res.json(await upsertVendorFollowup(repo, req.orgId, req.body || {}));
+    res.json(await upsertVendorFollowup(repo, req.orgId, req.body || {}, {
+      sendVendorFollowupEmail: effectiveMailer.sendVendorFollowupEmail,
+    }));
   }));
 
   // ---------- GST portal (taxpayer returns API, OTP based) ----------

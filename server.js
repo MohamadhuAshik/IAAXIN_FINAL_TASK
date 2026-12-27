@@ -12,6 +12,7 @@ import {
   ensureDemoUser,
   createLoginHandler,
   createJwtAuthMiddleware,
+  createMailerService,
 } from '@nde/gst-core';
 import { buildPortalForFromEnv, buildReturnsApiForFromEnv } from './src/portal/factory.js';
 
@@ -67,8 +68,10 @@ async function startServer() {
     const portalFor = await buildPortalFor(repo);
     const returnsApiFor = await buildReturnsApiForFromEnv(repo);
     const temporalClientFor = await buildTemporalClientFor();
+    const mailer = createMailerService(repo);
     console.log('MongoDB connected successfully');
     console.log('GST Repository initialized successfully');
+    console.log(`Email mailer: ${mailer.isConfigured ? mailer.provider : 'not-configured (set SMTP_HOST or RESEND_API_KEY)'}`);
 
     app.get('/health', (req, res) => {
       res.json({
@@ -85,7 +88,7 @@ async function startServer() {
     app.use(
       '/gst/v1',
       createJwtAuthMiddleware({ secret: JWT_SECRET }),
-      createGstRouter({ repo, portalFor, returnsApiFor, temporalClientFor }),
+      createGstRouter({ repo, portalFor, returnsApiFor, temporalClientFor, mailer }),
     );
 
     app.listen(PORT, () => {

@@ -533,6 +533,7 @@ export class MemoryRepository {
     const id = existing?.notification_id || notification_id || randomUUID();
     const now = new Date();
     const doc = {
+      ...(existing ? structuredClone(existing) : {}),
       creation: existing?.creation || now,
       created_at: existing?.created_at || (created_at instanceof Date ? created_at : now),
       is_read: existing ? existing.is_read : Boolean(is_read),

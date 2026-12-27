@@ -114,3 +114,14 @@ export {
   createLoginHandler,
   createJwtAuthMiddleware,
 } from './service/auth.js';
+export {
+  createMailerService,
+  buildMailTransportFromEnv,
+  resolveAlertEmailConfig,
+  parseEmailList,
+} from './service/mailer.js';
+export {
+  renderAlertEmail,
+  renderVendorFollowupEmail,
+  renderTestEmail,
+} from './service/emailTemplates.js';

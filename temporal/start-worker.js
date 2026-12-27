@@ -11,6 +11,7 @@ import { MongoClient } from 'mongodb';
 import { MongoRepository } from '../src/service/repository.js';
 import { ensureCollections } from '../src/service/collections.js';
 import { buildPortalForFromEnv, buildReturnsApiForFromEnv } from '../src/portal/factory.js';
+import { createMailerService } from '../src/service/mailer.js';
 import { ensureNightlySchedule, startGstWorker } from './worker.js';
 // import { GstReturnsApi } from '../src/index.js';
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017';
@@ -64,12 +65,18 @@ async function main() {
 
   const portalFor = await buildPortalForFromEnv(repo);
   const returnsApiFor = await buildReturnsApiForFromEnv(repo);
+  const mailer = createMailerService(repo);
+  if (mailer.isConfigured) {
+    repo.__defaultSendEmail = mailer.sendEmail;
+  }
   console.log(`[Temporal Bootstrap] portalFor=${portalFor ? 'configured' : 'not-configured (set USE_MOCK_NIC=true or GSP_BASE_URL)'}`);
+  console.log(`[Temporal Bootstrap] mailer=${mailer.isConfigured ? mailer.provider : 'not-configured (in-app alerts only)'}`);
 
   const deps = {
     repo,
     portalFor,
     returnsApiFor,
+    sendEmail: mailer.sendEmail,
     gstinsOf: async (orgId) => (await repo.listGstinRegistrations(orgId, { is_active: true })).map((g) => g.gstin),
     ledgerSource: async () => [],
     notify: async (orgId, alerts) => {

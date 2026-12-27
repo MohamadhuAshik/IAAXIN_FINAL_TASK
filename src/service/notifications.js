@@ -44,8 +44,18 @@ export async function emitAlert(repo, orgId, alert = {}, { sendEmail } = {}) {
     read_at: null,
   });
 
-  if (sendEmail && !saved.is_read) {
-    await sendEmail(orgId, saved);
+  const effectiveSendEmail = sendEmail ?? repo?.__defaultSendEmail;
+  if (effectiveSendEmail && !saved.is_read && (alert.force_email || saved.email_status !== 'sent')) {
+    const emailMeta = await effectiveSendEmail(orgId, saved);
+    if (emailMeta && typeof emailMeta === 'object') {
+      return {
+        ...saved,
+        email_status: emailMeta.email_status ?? saved.email_status ?? null,
+        email_to: emailMeta.email_to ?? saved.email_to ?? null,
+        email_sent_at: emailMeta.email_sent_at ?? saved.email_sent_at ?? null,
+        email_error: emailMeta.email_error ?? saved.email_error ?? null,
+      };
+    }
   }
   return saved;
 }

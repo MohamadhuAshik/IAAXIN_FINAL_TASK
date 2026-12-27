@@ -71,6 +71,7 @@ export async function buildVendorItcSummary(
           matched_itc: 0,
           itc_at_risk: 0,
           missed_2b_itc: 0,
+          at_risk_bills: [],
         });
       }
       const agg = vendorMap.get(key);
@@ -94,9 +95,23 @@ export async function buildVendorItcSummary(
       } else if (r.match_status === 'Only in Books' && !isIgnored) {
         agg.only_in_books_count += 1;
         agg.itc_at_risk = r2(agg.itc_at_risk + booksTax);
+        agg.at_risk_bills.push({
+          bill_no: r.bill_no || r.purchase_invoice || null,
+          bill_date: r.bill_date || null,
+          purchase_invoice: r.purchase_invoice || null,
+          match_status: r.match_status,
+          tax_amount: booksTax,
+        });
       } else if (r.match_status === 'Mismatch' && !isIgnored) {
         agg.mismatch_count += 1;
         agg.itc_at_risk = r2(agg.itc_at_risk + booksTax);
+        agg.at_risk_bills.push({
+          bill_no: r.bill_no || r.purchase_invoice || null,
+          bill_date: r.bill_date || null,
+          purchase_invoice: r.purchase_invoice || null,
+          match_status: r.match_status,
+          tax_amount: booksTax,
+        });
       }
     }
   }
@@ -129,6 +144,9 @@ export async function buildVendorItcSummary(
             next_followup_date: f.next_followup_date || null,
             last_followed_up_at: f.last_followed_up_at || null,
             auto_closed_at: f.auto_closed_at || null,
+            email_status: f.email_status || null,
+            email_sent_at: f.email_sent_at || null,
+            email_error: f.email_error || null,
           }
         : null,
     });
@@ -147,7 +165,7 @@ export async function buildVendorItcSummary(
   return { summary, items };
 }
 
-export async function upsertVendorFollowup(repo, orgId, payload = {}) {
+export async function upsertVendorFollowup(repo, orgId, payload = {}, { sendVendorFollowupEmail } = {}) {
   const companyGstin = validateGstin(payload.company_gstin, { label: 'Company GSTIN' });
   const supplierGstin = payload.supplier_gstin === 'UNREGISTERED'
     ? 'UNREGISTERED'
@@ -158,17 +176,49 @@ export async function upsertVendorFollowup(repo, orgId, payload = {}) {
   }
 
   const prev = repo.getVendorFollowup ? await repo.getVendorFollowup(orgId, companyGstin, supplierGstin) : null;
+  const effectiveEmail = payload.email ?? prev?.email ?? null;
+  let emailPatch = {};
+
+  if (payload.send_email && effectiveEmail && sendVendorFollowupEmail) {
+    const summaryRes = await buildVendorItcSummary(repo, orgId, {
+      companyGstin,
+      fromDate: payload.from_date,
+      toDate: payload.to_date,
+      autoCloseResolved: false,
+    });
+    const vendorItem = summaryRes.items.find((i) => i.supplier_gstin === supplierGstin);
+    const mailResult = await sendVendorFollowupEmail(orgId, {
+      companyGstin,
+      supplierName: payload.supplier_name || vendorItem?.supplier_name || prev?.supplier_name || supplierGstin,
+      supplierGstin,
+      email: effectiveEmail,
+      itcAtRisk: vendorItem?.itc_at_risk ?? 0,
+      atRiskDocs: vendorItem?.at_risk_docs ?? 0,
+      matchedCount: vendorItem?.matched_count ?? 0,
+      totalBills: vendorItem?.total_bills ?? 0,
+      bills: vendorItem?.at_risk_bills || [],
+      notes: payload.notes ?? prev?.notes ?? '',
+      nextFollowupDate: payload.next_followup_date ?? prev?.next_followup_date ?? '',
+    });
+    emailPatch = {
+      email_status: mailResult?.status || null,
+      email_sent_at: mailResult?.sent_at || null,
+      email_error: mailResult?.error || mailResult?.reason || null,
+    };
+  }
+
   const saved = await repo.saveVendorFollowup(orgId, {
     ...(prev || {}),
     company_gstin: companyGstin,
     supplier_gstin: supplierGstin,
     supplier_name: payload.supplier_name || prev?.supplier_name || null,
-    email: payload.email ?? prev?.email ?? null,
+    email: effectiveEmail,
     status,
     notes: payload.notes ?? prev?.notes ?? null,
     next_followup_date: payload.next_followup_date ?? prev?.next_followup_date ?? null,
     last_followed_up_at: status === 'Follow-up Sent' ? new Date().toISOString() : (prev?.last_followed_up_at ?? null),
     auto_closed_at: status === 'Resolved' ? (prev?.auto_closed_at ?? null) : null,
+    ...emailPatch,
   });
 
   if (payload.emit_alert) {
